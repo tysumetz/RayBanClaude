@@ -1,6 +1,6 @@
 # Status: RayBan Claude (handover 2026-10-24)
 
-> **Branch `jarvis` (version 3.0.0, 2026-12-28):** the app is now J.A.R.V.i.S. – streaming answers, interrupting, automatic model choice, new design with a living orb. State, changelog and backlog: `docs/JARVIS.md`. Wake word is "Hey Jarvis". Not yet tested on hardware.
+> **Branch `jarvis` (version 3.0.0, 2026-12-28):** the app is now J.A.R.V.I.S. – streaming answers, interrupting, automatic model choice, new design with a living orb. State, changelog and backlog: `docs/JARVIS.md`. Wake word is "Hey Jarvis". Not yet tested on hardware.
 
 ## What it is
 Turns Philip's Ray-Ban Meta (Gen 2) or the iPhone into Claude's eyes and ears – "like Meta AI, but with Claude". The iPhone app (wake word "Hey Claude"/"Claudi") talks over Wi-Fi or Tailscale to Claude Code (Claude subscription) on the Windows PC; without a PC, as a fallback, directly via the Claude API. A copy of `mrdulasolutions/visionclaude`, renamed to RayBan Claude and tailored to Ray-Ban Meta Gen 2.
