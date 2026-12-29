@@ -6,7 +6,7 @@ enum VoiceQuality: String, Codable, CaseIterable, Identifiable {
     case standard
     /// Glasses speakers in high quality (A2DP), microphone = iPhone.
     case highQualityPhoneMic
-    /// Glasses microphone for listening, switches to high quality (A2DP) only while J.A.R.V.i.S. speaks.
+    /// Glasses microphone for listening, switches to high quality (A2DP) only while J.A.R.V.I.S. speaks.
     case highQualityWhileSpeaking
 
     var id: String { rawValue }
@@ -26,7 +26,7 @@ enum VoiceQuality: String, Codable, CaseIterable, Identifiable {
         case .highQualityPhoneMic:
             return "High quality, iPhone mic: the voice plays in full quality on the glasses, but \"Hey Jarvis\" is heard by the iPhone microphone – keep the phone uncovered, not deep in a pocket."
         case .highQualityWhileSpeaking:
-            return "Experimental: listens through the glasses and switches to full quality only while J.A.R.V.i.S. speaks. Each switch takes a moment, listening may not resume while the iPhone is locked, and it falls back to Standard if the glasses camera reports a problem."
+            return "Experimental: listens through the glasses and switches to full quality only while J.A.R.V.I.S. speaks. Each switch takes a moment, listening may not resume while the iPhone is locked, and it falls back to Standard if the glasses camera reports a problem."
         }
     }
 }

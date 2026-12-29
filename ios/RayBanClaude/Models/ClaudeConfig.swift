@@ -213,7 +213,7 @@ extension ClaudeConfig {
         phoneCameraFallback = try c.decodeIfPresent(Bool.self, forKey: .phoneCameraFallback) ?? defaults.phoneCameraFallback
         monthlyLimit = try c.decodeIfPresent(Double.self, forKey: .monthlyLimit) ?? defaults.monthlyLimit
         settingsVersion = Self.currentVersion
-        // First start of J.A.R.V.i.S.: faster pause and automatic model for everyone who had the old app
+        // First start of J.A.R.V.I.S.: faster pause and automatic model for everyone who had the old app
         if try c.decodeIfPresent(Int.self, forKey: .settingsVersion) ?? 0 < Self.currentVersion {
             speechPauseThreshold = min(speechPauseThreshold, defaults.speechPauseThreshold)
             directModel = defaults.directModel
