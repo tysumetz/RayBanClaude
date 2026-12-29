@@ -63,7 +63,7 @@ jobs:
           shoot() {
             xcrun simctl terminate "$UDID" com.raybanclaude.app 2>/dev/null || true
             xcrun simctl launch "$UDID" com.raybanclaude.app -demo "$@"
-            sleep 8
+            sleep 20
             xcrun simctl io "$UDID" screenshot "screenshots/$NAME.png"
             # Smoke test: is the app still running?
             xcrun simctl spawn "$UDID" launchctl list | grep -q "com.raybanclaude.app" || { echo "App crashed ($NAME)"; exit 1; }
