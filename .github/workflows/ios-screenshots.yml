@@ -18,7 +18,7 @@ concurrency:
 jobs:
   screenshots:
     name: Simulator screenshots
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,8 +32,10 @@ jobs:
 
       - name: Install XcodeGen and generate project
         run: |
-          brew install xcodegen
-          cd ios && xcodegen generate
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          cd ios && "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
 
       - name: Build for the simulator
         working-directory: ios
