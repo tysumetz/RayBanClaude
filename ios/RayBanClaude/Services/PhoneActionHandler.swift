@@ -144,7 +144,7 @@ final class PhoneActionHandler: NSObject, ObservableObject {
     private func addReminder(title: String, date: String?, time: String?) async -> ActionResult {
         let granted = (try? await eventStore.requestFullAccessToReminders()) ?? false
         guard granted else {
-            return ActionResult(ok: false, message: "No access to Reminders – allow it in iOS Settings for RayBan Claude")
+            return ActionResult(ok: false, message: "No access to Reminders – allow it in iOS Settings for J.A.R.V.i.S.")
         }
         guard let list = eventStore.defaultCalendarForNewReminders() else {
             return ActionResult(ok: false, message: "No reminders list found")
@@ -184,7 +184,7 @@ final class PhoneActionHandler: NSObject, ObservableObject {
     private static let dueFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US")
-        f.dateFormat = "EEEE, MMMM d, HH:mm"
+        f.dateFormat = "EEEE, MMMM d, h:mm a"
         return f
     }()
 
@@ -196,7 +196,7 @@ final class PhoneActionHandler: NSObject, ObservableObject {
         }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
-            return ActionResult(ok: false, message: "No access to Photos – allow it in iOS Settings for RayBan Claude")
+            return ActionResult(ok: false, message: "No access to Photos – allow it in iOS Settings for J.A.R.V.i.S.")
         }
         do {
             try await PHPhotoLibrary.shared().performChanges {
@@ -231,7 +231,7 @@ final class PhoneActionHandler: NSObject, ObservableObject {
     private static let stampFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US")
-        f.dateFormat = "M/d, HH:mm"
+        f.dateFormat = "M/d, h:mm a"
         return f
     }()
 
@@ -322,7 +322,7 @@ final class PhoneActionHandler: NSObject, ObservableObject {
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US")
-        f.dateFormat = "HH:mm"
+        f.dateFormat = "h:mm a"
         return f
     }()
 
@@ -337,7 +337,7 @@ final class PhoneActionHandler: NSObject, ObservableObject {
 
         let granted = (try? await contactStore.requestAccess(for: .contacts)) ?? false
         guard granted else {
-            return ActionResult(ok: false, message: "No access to Contacts – allow it in iOS Settings for RayBan Claude")
+            return ActionResult(ok: false, message: "No access to Contacts – allow it in iOS Settings for J.A.R.V.i.S.")
         }
         let options = await Self.findNumbers(for: name, in: contactStore)
         guard !options.isEmpty else { return ActionResult(ok: false, message: "No contact “\(name)” with a phone number found") }

@@ -63,14 +63,16 @@ final class AudioDataPlayer: NSObject, AVAudioPlayerDelegate {
     private var player: AVAudioPlayer?
     private var completion: (() -> Void)?
 
-    /// Plays in the existing voice chat session – no switching to `.playback`
-    /// (that broke the Bluetooth route on the glasses).
+    /// Plays in the existing `.playAndRecord` session – no switching to `.playback`
+    /// (that broke the Bluetooth route on the glasses). The voice-quality setting decides
+    /// whether playback uses call audio (Standard) or A2DP (high quality).
     func play(data: Data, completion: @escaping () -> Void) {
         stop()
         do {
-            try AudioSessionManager.shared.configureForVoiceChat()
+            try AudioSessionManager.shared.beginPlayback()
             let player = try AVAudioPlayer(data: data)
             player.delegate = self
+            player.isMeteringEnabled = true
             self.player = player
             self.completion = completion
             if !player.play() { finish() }
@@ -78,6 +80,13 @@ final class AudioDataPlayer: NSObject, AVAudioPlayerDelegate {
             print("[Audio] Playback failed: \(error)")
             completion()
         }
+    }
+
+    /// Loudness of the voice right now – for the orb
+    func updateLevel() {
+        guard let player, player.isPlaying else { return }
+        player.updateMeters()
+        AudioLevels.shared.setVoice(AudioLevels.normalize(pow(10, player.averagePower(forChannel: 0) / 20)))
     }
 
     /// Cancels without triggering the completion callback (otherwise listening would start twice).
@@ -105,10 +114,14 @@ final class AudioDataPlayer: NSObject, AVAudioPlayerDelegate {
 
 // MARK: - Speech input and output
 
-/// Listening mode: standby (waits for “Hey Claude”/“Claudi”) or command (records the sentence).
+/// What the app is listening for.
 enum ListenMode: Equatable {
+    /// Waits for “Hey Jarvis”
     case standby
+    /// Records your question
     case command
+    /// J.A.R.V.i.S. is talking – listens whether you interrupt
+    case bargeIn
 }
 
 @MainActor
@@ -123,6 +136,10 @@ final class SpeechManager: NSObject, ObservableObject {
     var onSpeechPause: ((String) -> Void)?
     /// Wake word recognized – the command is now being recorded
     var onWakeWord: (() -> Void)?
+    /// You started talking while J.A.R.V.i.S. was speaking – it is already quiet, your question is being recorded
+    var onBargeIn: (() -> Void)?
+    /// The first sound of an answer is playing
+    var onFirstSound: (() -> Void)?
     /// Speech output finished naturally (not on cancellation)
     var onSpeechFinished: (() -> Void)?
     /// Short diagnostic note when the PC's voice audio could not be used (shown in the transcript)
@@ -132,6 +149,10 @@ final class SpeechManager: NSObject, ObservableObject {
 
     /// Wake word active? Then it returns to standby after every command.
     var wakeWordEnabled = false
+    /// Can you interrupt J.A.R.V.i.S. by talking?
+    var bargeInEnabled = true
+    /// When you said your last word (for the speed measurement)
+    private(set) var lastWordAt = Date.distantPast
 
     private var speechRecognizer: SFSpeechRecognizer?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -146,14 +167,36 @@ final class SpeechManager: NSObject, ObservableObject {
     private var elevenLabsClient: ElevenLabsTTSClient?
     private var elevenLabsVoiceId: String = ElevenLabsVoice.allVoices[0].id
     private let appleSynthesizer = AVSpeechSynthesizer()
+    private var voiceEngine: VoiceEngine = .apple
+    private var kokoroVoice: String = KokoroVoiceOption.defaultId
+    private var kokoroSpeed: Double = 1.0
+    /// Every answer gets a number – a cancelled answer must not play its remaining parts
+    private var speechGeneration = 0
+    /// Pieces of the answer that still have to be spoken
+    private var speechQueue: [String] = []
+    /// More pieces of this answer may still arrive
+    private var answerIsOpen = false
+    private var isPlayingPiece = false
+    private var reportedFirstSound = false
+    /// The next piece is already being turned into audio while the current one plays
+    private var prepared: (text: String, audio: Task<Data?, Never>)?
+    private var currentUtterance: AVSpeechUtterance?
+    /// Everything said aloud in this answer – so that it doesn't answer itself
+    private var spokenText = ""
+    private var speechEndedAt = Date.distantPast
 
     private var silenceTimer: Timer?
     private var noSpeechTimer: Timer?
     private var standbyRefreshTimer: Timer?
-    private var pauseThreshold: TimeInterval = 1.5
+    private var pauseThreshold: TimeInterval = EndpointPolicy.defaultPause
     private var pauseHandled = false
     /// Command came via the wake word → only the part after it counts
     private var viaWakeWord = false
+    /// Command came by interrupting → these first words were its own voice
+    private var bargeInSkip: Int?
+    private var bargeInRestarts = 0
+    /// Only new words restart the pause timer, not a corrected comma
+    private var lastWords: [String] = []
     /// Every recognition session gets a number – callbacks from old sessions are ignored
     private var generation = 0
     private var standbyRetries = 0
@@ -165,6 +208,9 @@ final class SpeechManager: NSObject, ObservableObject {
     private let onDeviceStandbyRefreshInterval: TimeInterval = 240
     /// How long to wait for the command after the wake word
     private let wakeCommandTimeout: TimeInterval = 7
+    /// This soon after speaking, a sentence that matches the answer is its own echo
+    private let echoWindow: TimeInterval = 4
+    private let maxBargeInRestarts = 5
 
     override init() {
         super.init()
@@ -187,6 +233,16 @@ final class SpeechManager: NSObject, ObservableObject {
     func configureElevenLabs(apiKey: String, voiceId: String) {
         elevenLabsClient = apiKey.isEmpty ? nil : ElevenLabsTTSClient(apiKey: apiKey)
         elevenLabsVoiceId = voiceId
+    }
+
+    func configureVoice(engine: VoiceEngine, kokoroVoice: String, kokoroSpeed: Double) {
+        voiceEngine = engine
+        self.kokoroVoice = kokoroVoice
+        self.kokoroSpeed = kokoroSpeed
+        // Load the downloaded model in the background so the first answer doesn't wait for it
+        if engine == .kokoro, KokoroSpeech.supports(languageCode: languageCode), KokoroSpeech.shared.isDownloaded {
+            Task { await KokoroSpeech.shared.load(voice: kokoroVoice) }
+        }
     }
 
     func setPauseThreshold(_ threshold: TimeInterval) {
@@ -218,7 +274,7 @@ final class SpeechManager: NSObject, ObservableObject {
 
     /// - Parameter noSpeechTimeout: If no word comes within this time, listening ends (e.g. after an answer).
     func startListening(mode: ListenMode = .command, noSpeechTimeout: TimeInterval? = nil) throws {
-        if isSpeaking { stopSpeaking() }
+        if isSpeaking, mode != .bargeIn { stopSpeaking() }
         stopListening()
 
         guard let recognizer = speechRecognizer, recognizer.isAvailable else {
@@ -240,6 +296,8 @@ final class SpeechManager: NSObject, ObservableObject {
         let session = generation
         pauseHandled = false
         viaWakeWord = false
+        bargeInSkip = nil
+        lastWords = []
         transcribedText = ""
         listenMode = mode
 
@@ -296,8 +354,9 @@ final class SpeechManager: NSObject, ObservableObject {
             guard format.channelCount > 0, format.sampleRate > 0 else {
                 throw SpeechError.inputNotReady
             }
-            inputNode.installTap(onBus: 0, bufferSize: 4096, format: format) { [sink] buffer, _ in
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [sink] buffer, _ in
                 sink.append(buffer)
+                AudioLevels.shared.setMicrophone(rms: Self.loudness(of: buffer))
             }
             tapInstalled = true
         }
@@ -305,6 +364,14 @@ final class SpeechManager: NSObject, ObservableObject {
             audioEngine.prepare()
             try audioEngine.start()
         }
+    }
+
+    private nonisolated static func loudness(of buffer: AVAudioPCMBuffer) -> Float {
+        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
+        let count = Int(buffer.frameLength)
+        var sum: Float = 0
+        for index in 0..<count { sum += samples[index] * samples[index] }
+        return (sum / Float(count)).squareRoot()
     }
 
     /// Release the microphone completely (no wake word, app disconnected) – the orange dot disappears too
@@ -328,7 +395,46 @@ final class SpeechManager: NSObject, ObservableObject {
         switch mode {
         case .standby: enterStandby()
         case .command: handleRecognitionEnd()
+        case .bargeIn: listenForBargeIn()
         case nil: break
+        }
+    }
+
+    /// Listen for an interruption while speaking
+    private func listenForBargeIn() {
+        guard bargeInEnabled, isSpeaking, bargeInRestarts <= maxBargeInRestarts,
+              !AudioSessionManager.shared.isInPlaybackSetup else { return }
+        bargeInRestarts += 1
+        do {
+            try startListening(mode: .bargeIn)
+        } catch {
+            print("[Speech] Interrupting is not possible right now: \(error.localizedDescription)")
+        }
+    }
+
+    /// Your words cut in: quiet immediately, and keep recording with the same recognition
+    private func checkForBargeIn(_ text: String) {
+        let skip: Int
+        if let command = WakeWord.command(in: text), !WakeWord.isSpoken(in: spokenText) {
+            viaWakeWord = true
+            transcribedText = command
+            skip = 0
+        } else if let found = EchoGuard.interruption(heard: text, spoken: spokenText,
+                                                     natural: AudioSessionManager.shared.isBluetoothInputActive) {
+            transcribedText = found.text
+            skip = found.skipWords
+        } else {
+            return
+        }
+        bargeInSkip = viaWakeWord ? nil : skip
+        listenMode = .command
+        silenceSpeech()
+        lastWordAt = Date()
+        onBargeIn?()
+        if transcribedText.isEmpty {
+            startNoSpeechTimer(wakeCommandTimeout, session: generation)
+        } else {
+            resetSilenceTimer()
         }
     }
 
@@ -345,18 +451,34 @@ final class SpeechManager: NSObject, ObservableObject {
             Chime.shared.play()
             onWakeWord?()
             transcribedText = command
+            lastWordAt = Date()
             if command.isEmpty {
                 startNoSpeechTimer(wakeCommandTimeout, session: generation)
             } else {
                 resetSilenceTimer()
             }
         case .command:
+            let heard: String
+            if viaWakeWord {
+                heard = WakeWord.command(in: text) ?? text
+            } else if let bargeInSkip {
+                heard = EchoGuard.strip(text, skipWords: bargeInSkip)
+            } else {
+                heard = text
+            }
+            guard !heard.isEmpty else { return }
             noSpeechTimer?.invalidate()
             noSpeechTimer = nil
-            transcribedText = viaWakeWord ? (WakeWord.command(in: text) ?? text) : text
-            guard !transcribedText.isEmpty else { return }
-            resetSilenceTimer()
+            transcribedText = heard
+            let words = TextMatch.words(heard)
+            if words != lastWords || silenceTimer == nil {
+                lastWords = words
+                lastWordAt = Date()
+                resetSilenceTimer()
+            }
             if isFinal { handlePause() }
+        case .bargeIn:
+            checkForBargeIn(text)
         case nil:
             break
         }
@@ -366,6 +488,11 @@ final class SpeechManager: NSObject, ObservableObject {
     private func handleRecognitionEnd() {
         if listenMode == .standby {
             scheduleStandbyRestart()
+            return
+        }
+        if listenMode == .bargeIn {
+            stopListening()
+            listenForBargeIn()
             return
         }
         let heard = transcribedText
@@ -398,7 +525,7 @@ final class SpeechManager: NSObject, ObservableObject {
     private func resetSilenceTimer() {
         silenceTimer?.invalidate()
         let session = generation
-        silenceTimer = Timer.scheduledTimer(withTimeInterval: pauseThreshold, repeats: false) { [weak self] _ in
+        silenceTimer = Timer.scheduledTimer(withTimeInterval: EndpointPolicy.pause(after: transcribedText, base: pauseThreshold), repeats: false) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.generation == session else { return }
                 self.handlePause()
@@ -413,80 +540,235 @@ final class SpeechManager: NSObject, ObservableObject {
         guard !text.isEmpty else { return }
         pauseHandled = true
         stopListening()
+        if Date().timeIntervalSince(speechEndedAt) < echoWindow, EchoGuard.isEcho(text, of: spokenText) {
+            onListeningStopped?(nil) // that was its own voice
+            return
+        }
         onSpeechPause?(text)
     }
 
     // MARK: Speaking
 
-    /// Local speech output: ElevenLabs (if key set), otherwise the free iPhone voice.
+    /// Say a finished text.
     func speak(_ text: String) {
+        beginAnswer()
+        for piece in SpeechSegmenter.split(text) { say(piece) }
+        endAnswer()
+    }
+
+    /// A new answer begins; its pieces follow with `say(_:)`. Anything still being said is dropped.
+    func beginAnswer() {
         stopSpeaking()
-        isSpeaking = true
-        if let client = elevenLabsClient {
-            Task {
-                do {
-                    let audio = try await client.synthesize(text: text, voiceId: elevenLabsVoiceId)
-                    guard isSpeaking else { return }
-                    AudioDataPlayer.shared.play(data: audio) { [weak self] in self?.finishSpeaking() }
-                } catch {
-                    guard isSpeaking else { return }
-                    speakWithApple(text)
-                }
-            }
-        } else {
-            speakWithApple(text)
+        answerIsOpen = true
+        spokenText = ""
+        reportedFirstSound = false
+        bargeInRestarts = 0
+    }
+
+    /// Say one piece of the current answer – right away or after the pieces before it.
+    func say(_ text: String) {
+        guard answerIsOpen, !text.isEmpty else { return }
+        if !isSpeaking {
+            isSpeaking = true
+            stopListening()
         }
+        speechQueue.append(text)
+        if isPlayingPiece { prepareNext() } else { playNext() }
+    }
+
+    /// No more pieces will follow.
+    func endAnswer() {
+        guard answerIsOpen else { return }
+        answerIsOpen = false
+        if isSpeaking, !isPlayingPiece { playNext() }
+    }
+
+    private func playNext() {
+        guard isSpeaking, !isPlayingPiece else { return }
+        guard !speechQueue.isEmpty else {
+            if !answerIsOpen { finishSpeaking() }
+            return // otherwise the next piece is still on its way
+        }
+        let text = speechQueue.removeFirst()
+        isPlayingPiece = true
+        guard let audio = prepared?.text == text ? prepared?.audio : synthesis(of: text) else {
+            prepared = nil
+            speakWithApple(text)
+            return
+        }
+        prepared = nil
+        let generation = speechGeneration
+        Task {
+            let data = await audio.value
+            guard isCurrent(generation) else { return }
+            if let data {
+                prepareOutput()
+                started(text)
+                AudioDataPlayer.shared.play(data: data) { [weak self] in self?.pieceFinished(generation) }
+                prepareNext()
+            } else {
+                speakWithApple(text)
+            }
+        }
+    }
+
+    private func pieceFinished(_ generation: Int) {
+        guard isCurrent(generation) else { return }
+        isPlayingPiece = false
+        playNext()
+    }
+
+    /// Turn the next piece into audio while the current one is still playing – no gap between sentences
+    private func prepareNext() {
+        guard prepared == nil, let next = speechQueue.first, let audio = synthesis(of: next) else { return }
+        prepared = (next, audio)
+    }
+
+    /// Audio from Kokoro or ElevenLabs; nil = the built-in voice speaks directly
+    private func synthesis(of text: String) -> Task<Data?, Never>? {
+        switch voiceEngine {
+        case .elevenLabs:
+            guard let client = elevenLabsClient else { return nil }
+            let voice = elevenLabsVoiceId
+            return Task { try? await client.synthesize(text: text, voiceId: voice) }
+        case .kokoro where KokoroSpeech.supports(languageCode: languageCode):
+            let kokoro = KokoroSpeech.shared
+            guard kokoro.isReady else {
+                // Not downloaded or still loading → built-in voice for now
+                if kokoro.isDownloaded { Task { await kokoro.load(voice: kokoroVoice) } }
+                return nil
+            }
+            let voice = kokoroVoice, speed = kokoroSpeed
+            return Task { try? await kokoro.synthesize(text, voice: voice, speed: speed) }
+        case .kokoro, .apple:
+            return nil
+        }
+    }
+
+    /// A piece can be heard now
+    private func started(_ text: String) {
+        spokenText += " " + text
+        if !reportedFirstSound {
+            reportedFirstSound = true
+            onFirstSound?()
+        }
+        if listenMode == nil { listenForBargeIn() }
     }
 
     /// Play voice audio (MP3) that arrived inside the PC's reply.
     func playAudioData(_ data: Data) {
-        stopSpeaking()
+        beginAnswer()
+        answerIsOpen = false
         isSpeaking = true
-        AudioDataPlayer.shared.play(data: data) { [weak self] in self?.finishSpeaking() }
+        play(data)
     }
 
     /// Play audio generated by the PC (channel mode, with token header).
     func playRemoteAudio(request: URLRequest, fallbackText: String) {
-        stopSpeaking()
+        beginAnswer()
+        answerIsOpen = false
         isSpeaking = true
+        isPlayingPiece = true
+        let generation = speechGeneration
         Task {
             do {
                 let (data, response) = try await URLSession.shared.data(for: request)
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-                guard isSpeaking else { return }
-                AudioDataPlayer.shared.play(data: data) { [weak self] in self?.finishSpeaking() }
+                guard isCurrent(generation) else { return }
+                play(data)
             } catch {
                 print("[Speech] Audio from the PC could not be played (\(error.localizedDescription)) – iPhone voice")
                 onVoiceNote?("Voice audio from the PC failed (\(error.localizedDescription)) – using the iPhone voice")
-                guard isSpeaking else { return }
+                guard isCurrent(generation) else { return }
                 speakWithApple(fallbackText)
             }
         }
     }
 
+    /// Finished audio from the PC, in one piece
+    private func play(_ audio: Data) {
+        isPlayingPiece = true
+        prepareOutput()
+        let generation = speechGeneration
+        AudioDataPlayer.shared.play(data: audio) { [weak self] in self?.pieceFinished(generation) }
+    }
+
+    /// Quiet immediately; everything still planned is dropped.
     func stopSpeaking() {
+        silenceSpeech()
+        if listenMode == .bargeIn { stopListening() }
+        AudioSessionManager.shared.endPlayback()
+    }
+
+    /// Same, but a question that is just being recorded goes on
+    func stopSpeakingKeepingMicrophone() {
+        silenceSpeech()
+        if listenMode == .bargeIn { stopListening() }
+    }
+
+    private func silenceSpeech() {
+        if isSpeaking { speechEndedAt = Date() }
+        speechGeneration += 1
+        answerIsOpen = false
+        isPlayingPiece = false
+        speechQueue.removeAll()
+        prepared?.audio.cancel()
+        prepared = nil
+        currentUtterance = nil
         AudioDataPlayer.shared.stop()
         if appleSynthesizer.isSpeaking { appleSynthesizer.stopSpeaking(at: .immediate) }
         isSpeaking = false
     }
 
+    private func isCurrent(_ generation: Int) -> Bool {
+        isSpeaking && generation == speechGeneration
+    }
+
     private func finishSpeaking() {
         guard isSpeaking else { return }
         isSpeaking = false
+        speechEndedAt = Date()
+        if listenMode == .bargeIn { stopListening() }
+        AudioSessionManager.shared.endPlayback()
         onSpeechFinished?()
     }
 
     private func speakWithApple(_ text: String) {
-        try? AudioSessionManager.shared.configureForVoiceChat()
+        prepareOutput()
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = Self.bestVoice(for: languageCode)
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        currentUtterance = utterance
+        isPlayingPiece = true
+        started(text)
         appleSynthesizer.speak(utterance)
     }
 
-    /// Best installed voice for the language (Premium > Enhanced > Standard)
+    /// Experimental voice quality: release the glasses microphone and switch to A2DP before playback.
+    /// If that fails, fall back to Standard for the rest of the app session.
+    private func prepareOutput() {
+        let audio = AudioSessionManager.shared
+        do {
+            if audio.quality == .highQualityWhileSpeaking, !audio.whileSpeakingDisabled, !audio.isInPlaybackSetup,
+               !audio.glassesSessionOpen {
+                releaseMicrophone() // listening is paused anyway; it restarts after the answer
+            }
+            try audio.beginPlayback()
+        } catch {
+            print("[Audio] High-quality playback setup failed: \(error)")
+            audio.disableWhileSpeaking()
+            try? audio.configureForVoiceChat()
+            onVoiceNote?("High-quality voice failed – back to Standard voice quality for now")
+        }
+    }
+
+    /// Best installed voice: for English a British one if a good one is installed, otherwise the language's best
     private static func bestVoice(for code: String) -> AVSpeechSynthesisVoice? {
-        let voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == code }
+        let all = AVSpeechSynthesisVoice.speechVoices()
+        if code.hasPrefix("en"), let british = all.first(where: { $0.language == "en-GB" && $0.gender == .male && $0.quality != .default }) {
+            return british
+        }
+        let voices = all.filter { $0.language == code }
         return voices.first { $0.quality == .premium }
             ?? voices.first { $0.quality == .enhanced }
             ?? AVSpeechSynthesisVoice(language: code)
@@ -495,7 +777,19 @@ final class SpeechManager: NSObject, ObservableObject {
 
 extension SpeechManager: AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.finishSpeaking() }
+        let finished = ObjectIdentifier(utterance)
+        Task { @MainActor in
+            // An utterance that was cancelled must not move the queue on
+            guard let current = self.currentUtterance, ObjectIdentifier(current) == finished else { return }
+            self.currentUtterance = nil
+            self.pieceFinished(self.speechGeneration)
+        }
+    }
+
+    /// The built-in voice doesn't report its loudness – every word gives the orb a small pulse
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange,
+                                       utterance: AVSpeechUtterance) {
+        AudioLevels.shared.setVoice(0.45 + Float(min(characterRange.length, 10)) * 0.05)
     }
 }
 

@@ -53,6 +53,8 @@ final class RayBanManager: NSObject, ObservableObject, FrameSource {
     @Published private(set) var gesturesActive: Bool = false
     /// Why gestures don't work (e.g. not enabled)
     @Published private(set) var gestureHint: String?
+    /// Why the last photo didn't work (nil = it did)
+    private(set) var photoProblem: String?
     /// Recognized gesture – the flow controller decides what happens
     var onGesture: ((GlassesGesture) -> Void)?
     /// Gestures on: session stays open. Off (default): session only for the photo (as before gestures).
@@ -65,7 +67,10 @@ final class RayBanManager: NSObject, ObservableObject, FrameSource {
 
     // MARK: SDK objects
 
-    private var deviceSession: DeviceSession?
+    private var deviceSession: DeviceSession? {
+        // The experimental voice quality must not reconfigure audio while a glasses session is open
+        didSet { AudioSessionManager.shared.glassesSessionOpen = deviceSession != nil }
+    }
     private var camera: Camera?
     private var inputs: Inputs?
     private let sessionTokens = ListenerTokenBag()
@@ -126,6 +131,7 @@ final class RayBanManager: NSObject, ObservableObject, FrameSource {
     private let cameraRestartTimeout: TimeInterval = 8
     /// Let the exposure settle briefly after the camera starts
     private let exposureSettleDelay: UInt64 = 400_000_000      // 0.4 s
+    private let exposureSettleAfterRestart: UInt64 = 1_500_000_000 // 1.5 s
     /// A photo that is nearly black is retried this many times, after `blackRetryDelay`
     private let blackPhotoRetries = 2
     private let blackRetryDelay: UInt64 = 1_000_000_000        // 1 s
@@ -257,29 +263,58 @@ final class RayBanManager: NSObject, ObservableObject, FrameSource {
     /// Trigger a photo directly on the glasses (sharper than a video frame). Starts the camera on
     /// demand and switches it off again after a short grace period.
     func capturePhoto() async -> Data? {
-        guard isArmed else { return nil }
-        if !isRunning {
-            guard await bringUpCamera() else {
-                scheduleIdleStop()
-                return nil
-            }
-            try? await Task.sleep(nanoseconds: exposureSettleDelay)
+        photoProblem = nil
+        guard isArmed else {
+            photoProblem = "The glasses aren't connected."
+            return nil
         }
-        idleStopTask?.cancel()
-        var photo = await takePhoto()
-        var attempt = 0
-        while let data = photo, Self.isNearlyBlack(data), attempt < blackPhotoRetries {
-            attempt += 1
-            print("[Glasses] Photo is black (\(data.count) bytes) – retry \(attempt)/\(blackPhotoRetries)")
-            try? await Task.sleep(nanoseconds: blackRetryDelay)
-            photo = await takePhoto()
+        guard await cameraReady() else { return nil }
+        var photo = await usablePhoto()
+        if photo == nil, isArmed, !sessionPaused, !Task.isCancelled {
+            // Still black: start the glasses camera completely fresh, once
+            print("[Glasses] Only black pictures – restarting the camera")
+            startTask?.cancel()
+            startTask = nil
+            teardown(status: .connecting)
+            if await cameraReady(settle: exposureSettleAfterRestart) { photo = await usablePhoto() }
+        }
+        if photo == nil, photoProblem == nil {
+            photoProblem = "The glasses only sent a black picture. Check that nothing covers the camera and that there's enough light."
         }
         scheduleIdleStop()
         return photo
     }
 
+    private func cameraReady(settle: UInt64? = nil) async -> Bool {
+        if !isRunning {
+            guard await bringUpCamera() else {
+                if case .error(let message) = connectionStatus {
+                    photoProblem = message
+                } else {
+                    photoProblem = "The glasses camera didn't start in time."
+                }
+                scheduleIdleStop()
+                return false
+            }
+            try? await Task.sleep(nanoseconds: settle ?? exposureSettleDelay)
+        }
+        idleStopTask?.cancel()
+        return true
+    }
+
+    /// A picture with something on it: photo, repeated photo, otherwise the live image – never a black one
+    private func usablePhoto() async -> Data? {
+        for attempt in 0...blackPhotoRetries {
+            if attempt > 0 { try? await Task.sleep(nanoseconds: blackRetryDelay) }
+            if let data = await takePhoto(), !Self.isNearlyBlack(data) { return data }
+            if let frame = latestFrame, !Self.isNearlyBlack(frame) { return frame }
+            print("[Glasses] Photo is black or missing – attempt \(attempt + 1)")
+        }
+        return nil
+    }
+
     /// True if the JPEG is (almost) completely black. Undecodable data counts as not black.
-    private static func isNearlyBlack(_ data: Data) -> Bool {
+    static func isNearlyBlack(_ data: Data) -> Bool {
         guard let cgImage = UIImage(data: data)?.cgImage else { return false }
         let side = luminanceProbeSize
         var pixels = [UInt8](repeating: 0, count: side * side)
@@ -910,7 +945,7 @@ final class RayBanManager: NSObject, ObservableObject, FrameSource {
         apply(DeviceState(linkState: device.linkState, batteryLevel: device.batteryLevel, hingeState: device.hingeState))
         switch device.compatibility() {
         case .deviceUpdateRequired: updateHint = "Glasses update required: open the Meta AI app and update the firmware."
-        case .sdkUpdateRequired: updateHint = "This app version is too old for the glasses firmware – please update RayBan Claude."
+        case .sdkUpdateRequired: updateHint = "This app version is too old for the glasses firmware – please update J.A.R.V.i.S.."
         default: updateHint = nil
         }
         device.addDeviceStateListener { [weak self] state in
@@ -960,7 +995,7 @@ final class RayBanManager: NSObject, ObservableObject, FrameSource {
         case .batteryCritical: return "Glasses battery almost empty – please charge."
         case .peakPowerShutdown: return "Glasses shut down due to a power spike – wait a moment."
         case .datAppOnTheGlassesUpdateRequired: return "Update needed on the glasses – the Meta AI app will open."
-        case .insufficientSDKVersion: return "This app version is too old for the glasses – please update RayBan Claude."
+        case .insufficientSDKVersion: return "This app version is too old for the glasses – please update J.A.R.V.i.S.."
         case .dwaUnavailable, .dwaOutOfStuRange: return "Glasses software reports a problem – open the Meta AI app and update the glasses."
         default: return "Glasses session failed: \(error.localizedDescription)"
         }
