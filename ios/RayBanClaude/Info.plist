@@ -7,7 +7,7 @@
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundleDisplayName</key>
-	<string>J.A.R.V.i.S.</string>
+	<string>J.A.R.V.I.S.</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>CFBundleShortVersionString</key>
@@ -23,30 +23,30 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>J.A.R.V.i.S. needs the camera so it can see what you show it, and to detect QR codes.</string>
+	<string>J.A.R.V.I.S. needs the camera so it can see what you show it, and to detect QR codes.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>J.A.R.V.i.S. needs the microphone so you can talk to it by voice.</string>
+	<string>J.A.R.V.I.S. needs the microphone so you can talk to it by voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>J.A.R.V.i.S. converts your speech to text on the iPhone.</string>
+	<string>J.A.R.V.I.S. converts your speech to text on the iPhone.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>For “Remind me tomorrow at 9 to …”, J.A.R.V.i.S. creates entries in your Reminders app.</string>
+	<string>For “Remind me tomorrow at 9 to …”, J.A.R.V.I.S. creates entries in your Reminders app.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>For “Remind me tomorrow at 9 to …”, J.A.R.V.i.S. creates entries in your Reminders app.</string>
+	<string>For “Remind me tomorrow at 9 to …”, J.A.R.V.I.S. creates entries in your Reminders app.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>For “Take a photo”, J.A.R.V.i.S. saves the glasses' photo to your photo library.</string>
+	<string>For “Take a photo”, J.A.R.V.I.S. saves the glasses' photo to your photo library.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>For “Where am I?” and “Remember where I parked”, J.A.R.V.i.S. requests your location once – only on demand.</string>
+	<string>For “Where am I?” and “Remember where I parked”, J.A.R.V.I.S. requests your location once – only on demand.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>For “Call Mom” to work, J.A.R.V.i.S. looks up the name in your contacts – on the iPhone only; numbers are never sent to Claude.</string>
+	<string>For “Call Mom” to work, J.A.R.V.I.S. looks up the name in your contacts – on the iPhone only; numbers are never sent to Claude.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>J.A.R.V.i.S. connects to your PC on the local Wi-Fi and to your Ray-Ban Meta.</string>
+	<string>J.A.R.V.I.S. connects to your PC on the local Wi-Fi and to your Ray-Ban Meta.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_http._tcp</string>
 		<string>_bonjour._tcp</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>J.A.R.V.i.S. uses Bluetooth to connect to the Ray-Ban Meta (camera, microphone, speaker).</string>
+	<string>J.A.R.V.I.S. uses Bluetooth to connect to the Ray-Ban Meta (camera, microphone, speaker).</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
