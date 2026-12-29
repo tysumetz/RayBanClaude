@@ -68,9 +68,9 @@ struct ClaudeConfig: Codable, Equatable {
     /// Bluetooth audio setup for the glasses – Standard keeps the old behaviour
     var voiceQuality: VoiceQuality = .standard
     /// Engine for answers the iPhone speaks itself
-    var voiceEngine: VoiceEngine = .kokoro
-    var kokoroVoice: String = KokoroVoiceOption.defaultId
-    var kokoroSpeed: Double = 1.0
+    var voiceEngine: VoiceEngine = .natural
+    var naturalVoice: String = NaturalVoiceOption.defaultId
+    var naturalSpeed: Double = 1.0
 
     // Secrets are stored in the Keychain, not in UserDefaults
     var channelToken: String = ""
@@ -98,7 +98,7 @@ struct ClaudeConfig: Codable, Equatable {
         case gatewayHost, remoteHost, gatewayPort, connectionMode, videoFrameInterval, videoJPEGQuality
         case speechPauseThreshold, elevenLabsVoiceId, speechLanguage, autoListen, wakeWordEnabled
         case directModel, directFallback, webSearchEnabled, memoryEnabled, listenWhenLocked, keepScreenOn
-        case glassesGestures, voiceQuality, voiceEngine, kokoroVoice, kokoroSpeed
+        case glassesGestures, voiceQuality, voiceEngine, naturalVoice, naturalSpeed
         case bargeInEnabled, spokenAcknowledgments, hapticsEnabled, phoneCameraFallback, monthlyLimit, settingsVersion
     }
 
@@ -205,8 +205,8 @@ extension ClaudeConfig {
         glassesGestures = try c.decodeIfPresent(Bool.self, forKey: .glassesGestures) ?? defaults.glassesGestures
         voiceQuality = (try? c.decodeIfPresent(VoiceQuality.self, forKey: .voiceQuality)) ?? defaults.voiceQuality
         voiceEngine = (try? c.decodeIfPresent(VoiceEngine.self, forKey: .voiceEngine)) ?? defaults.voiceEngine
-        kokoroVoice = try c.decodeIfPresent(String.self, forKey: .kokoroVoice) ?? defaults.kokoroVoice
-        kokoroSpeed = try c.decodeIfPresent(Double.self, forKey: .kokoroSpeed) ?? defaults.kokoroSpeed
+        naturalVoice = try c.decodeIfPresent(String.self, forKey: .naturalVoice) ?? defaults.naturalVoice
+        naturalSpeed = try c.decodeIfPresent(Double.self, forKey: .naturalSpeed) ?? defaults.naturalSpeed
         bargeInEnabled = try c.decodeIfPresent(Bool.self, forKey: .bargeInEnabled) ?? defaults.bargeInEnabled
         spokenAcknowledgments = try c.decodeIfPresent(Bool.self, forKey: .spokenAcknowledgments) ?? defaults.spokenAcknowledgments
         hapticsEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? defaults.hapticsEnabled

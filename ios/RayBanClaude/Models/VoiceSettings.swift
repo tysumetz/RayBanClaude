@@ -34,8 +34,8 @@ enum VoiceQuality: String, Codable, CaseIterable, Identifiable {
 /// Which engine reads Claude's answers aloud (only for answers spoken by the iPhone itself –
 /// in PC mode with an ElevenLabs voice set in the dashboard, the PC sends the audio).
 enum VoiceEngine: String, Codable, CaseIterable, Identifiable {
-    /// Kokoro-82M on the iPhone (free, offline after a one-time download, English only)
-    case kokoro
+    /// Phonon on the iPhone (free, offline after a one-time download, English only)
+    case natural
     /// The built-in iPhone voice (AVSpeechSynthesizer)
     case apple
     /// ElevenLabs (paid, needs a key)
@@ -45,29 +45,27 @@ enum VoiceEngine: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .kokoro: return "Kokoro (free, on-device)"
-        case .apple: return "Apple voice"
+        case .natural: return "Natural (free, on the iPhone)"
+        case .apple: return "iPhone voice"
         case .elevenLabs: return "ElevenLabs"
         }
     }
 }
 
-/// A selectable Kokoro voice. The ids are Kokoro-82M v1.0 voice pack names.
-struct KokoroVoiceOption: Identifiable, Hashable {
+/// A selectable natural voice. The ids are voice names of Phonon.
+struct NaturalVoiceOption: Identifiable, Hashable {
     let id: String
     let name: String
 
-    static let all: [KokoroVoiceOption] = [
-        KokoroVoiceOption(id: "af_heart", name: "Heart – US, female"),
-        KokoroVoiceOption(id: "af_bella", name: "Bella – US, female"),
-        KokoroVoiceOption(id: "af_nicole", name: "Nicole – US, female, soft"),
-        KokoroVoiceOption(id: "am_michael", name: "Michael – US, male"),
-        KokoroVoiceOption(id: "am_liam", name: "Liam – US, male"),
-        KokoroVoiceOption(id: "am_fenrir", name: "Fenrir – US, male, deep"),
-        KokoroVoiceOption(id: "bf_emma", name: "Emma – UK, female"),
-        KokoroVoiceOption(id: "bm_george", name: "George – UK, male"),
+    static let all: [NaturalVoiceOption] = [
+        NaturalVoiceOption(id: "en_gb_Hugh", name: "Hugh – British, male"),
+        NaturalVoiceOption(id: "en_gb_Maeve", name: "Maeve – British, female"),
+        NaturalVoiceOption(id: "en_us_Easton", name: "Easton – American, male"),
+        NaturalVoiceOption(id: "en_us_Miles", name: "Miles – American, male"),
+        NaturalVoiceOption(id: "en_us_Zoey", name: "Zoey – American, female"),
+        NaturalVoiceOption(id: "en_us_Juniper", name: "Juniper – American, female"),
     ]
 
-    static let defaultId = "bm_george"
-    static let speedRange: ClosedRange<Double> = 0.7...1.4
+    static let defaultId = "en_gb_Hugh"
+    static let speedRange: ClosedRange<Double> = 0.8...1.4
 }
