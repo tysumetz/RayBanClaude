@@ -653,12 +653,12 @@ final class SessionViewModel: ObservableObject {
     private func handleUserSpeech(_ text: String, spoken: Bool = false) async {
         if !spoken { stoppedTalkingAt = Date() }
         // Open approval or follow-up question? Then "yes"/"no" is the answer to it.
-        if let request = pendingPermission, let allow = Self.interpretYesNo(text) {
+        if let request = pendingPermission, let allow = SpokenConfirmation.answer(in: text) {
             await answerPermission(request, allow: allow)
             goIdle()
             return
         }
-        if let confirmation = phoneActions.confirmation, confirmation.options.count == 1, let yes = Self.interpretYesNo(text) {
+        if let confirmation = phoneActions.confirmation, confirmation.options.count == 1, let yes = SpokenConfirmation.answer(in: text) {
             if yes { confirmAction(confirmation.options[0]) } else { dismissAction() }
             goIdle()
             return
@@ -1169,20 +1169,6 @@ final class SessionViewModel: ObservableObject {
         } catch {
             errorMessage = error.localizedDescription
         }
-    }
-
-    private static let yesWords = ["ja", "jawohl", "jo", "erlauben", "erlaube", "okay", "ok", "klar", "mach", "yes", "gerne", "anrufen", "senden", "los", "yeah", "yep", "sure", "allow", "approve", "go", "call", "send", "please", "sí", "si", "dale", "claro", "listo", "permitir", "permito", "aprobar", "llamar", "enviar", "manda", "mandá", "vale", "adelante", "bueno"]
-    private static let noWords = ["nein", "nö", "ne", "nicht", "ablehnen", "lehne", "stopp", "stop", "no", "abbrechen", "nope", "deny", "reject", "cancel", "never", "nop", "nunca", "cancelar", "cancela", "cancelá", "rechazar", "rechaza", "detente", "basta"]
-
-    /// Read "yes"/"no" from a spoken answer (nil = unclear)
-    static func interpretYesNo(_ text: String) -> Bool? {
-        let words = text.lowercased()
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { !$0.isEmpty }
-        let saysNo = words.contains { noWords.contains($0) }
-        let saysYes = words.contains { yesWords.contains($0) }
-        if saysNo { return false } // when in doubt, deny
-        return saysYes ? true : nil
     }
 
     // MARK: - History
