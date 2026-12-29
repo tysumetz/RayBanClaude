@@ -66,7 +66,8 @@ struct StreamAccumulator {
     private mutating func apply(delta: [String: Any], to index: Int) -> Event? {
         func append(_ key: String, _ value: Any?) {
             guard let value = value as? String else { return }
-            blocks[index]?[key] = (blocks[index]?[key] as? String ?? "") + value
+            let existing = blocks[index]?[key] as? String ?? ""
+            blocks[index]?[key] = existing + value
         }
         switch delta["type"] as? String {
         case "text_delta":
@@ -80,7 +81,8 @@ struct StreamAccumulator {
             partialInput[index, default: ""] += delta["partial_json"] as? String ?? ""
         case "citations_delta":
             if let citation = delta["citation"] {
-                blocks[index]?["citations"] = (blocks[index]?["citations"] as? [Any] ?? []) + [citation]
+                let existing = blocks[index]?["citations"] as? [Any] ?? []
+                blocks[index]?["citations"] = existing + [citation]
             }
         default:
             break
