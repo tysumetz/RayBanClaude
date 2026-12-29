@@ -1,6 +1,7 @@
 import Foundation
 import FluidAudio
 import Network
+import UIKit
 
 /// Natural voice on the iPhone itself: Phonon 31m by Gradium (Apache 2.0), run by FluidAudio.
 /// Free, works offline once downloaded, and nothing you hear leaves the phone.
@@ -9,8 +10,8 @@ import Network
 /// fails – the built-in iPhone voice speaks.
 ///
 /// Kokoro was used here before, but it can crash on iOS 26.4 and newer because of a system bug
-/// (FluidAudio issue #844). A crash cannot be caught, hence the marker below: if the app died twice
-/// while this voice was working, it switches itself off.
+/// (FluidAudio issue #844). A crash cannot be caught, hence the marker below: if the app died three
+/// times while this voice was working, it switches itself off.
 @MainActor
 final class NaturalVoice: ObservableObject {
     static let shared = NaturalVoice()
@@ -50,7 +51,7 @@ final class NaturalVoice: ObservableObject {
     private static let downloadedKey = "NaturalVoiceDownloaded"
     private static let busyKey = "NaturalVoiceBusy"
     private static let crashKey = "NaturalVoiceCrashes"
-    private static let maxCrashes = 2
+    private static let maxCrashes = 3
     /// After this many sentences without a problem, old crashes are forgotten
     private static let runsUntilTrusted = 30
 
@@ -65,6 +66,12 @@ final class NaturalVoice: ObservableObject {
             state = .switchedOff
         } else {
             state = defaults.bool(forKey: Self.downloadedKey) ? .downloaded : .notDownloaded
+        }
+        // Closing the app by hand is not a crash
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willTerminateNotification, object: nil, queue: nil
+        ) { _ in
+            UserDefaults.standard.set(false, forKey: "NaturalVoiceBusy")
         }
     }
 
