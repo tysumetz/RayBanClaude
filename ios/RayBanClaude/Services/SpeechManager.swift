@@ -66,13 +66,17 @@ final class AudioDataPlayer: NSObject, AVAudioPlayerDelegate {
     /// Plays in the existing `.playAndRecord` session – no switching to `.playback`
     /// (that broke the Bluetooth route on the glasses). The voice-quality setting decides
     /// whether playback uses call audio (Standard) or A2DP (high quality).
-    func play(data: Data, completion: @escaping () -> Void) {
+    func play(data: Data, rate: Float = 1, completion: @escaping () -> Void) {
         stop()
         do {
             try AudioSessionManager.shared.beginPlayback()
             let player = try AVAudioPlayer(data: data)
             player.delegate = self
             player.isMeteringEnabled = true
+            if rate != 1 {
+                player.enableRate = true
+                player.rate = rate
+            }
             self.player = player
             self.completion = completion
             if !player.play() { finish() }
@@ -168,8 +172,8 @@ final class SpeechManager: NSObject, ObservableObject {
     private var elevenLabsVoiceId: String = ElevenLabsVoice.allVoices[0].id
     private let appleSynthesizer = AVSpeechSynthesizer()
     private var voiceEngine: VoiceEngine = .apple
-    private var kokoroVoice: String = KokoroVoiceOption.defaultId
-    private var kokoroSpeed: Double = 1.0
+    private var naturalVoice: String = NaturalVoiceOption.defaultId
+    private var naturalSpeed: Double = 1.0
     /// Every answer gets a number – a cancelled answer must not play its remaining parts
     private var speechGeneration = 0
     /// Pieces of the answer that still have to be spoken
@@ -235,13 +239,13 @@ final class SpeechManager: NSObject, ObservableObject {
         elevenLabsVoiceId = voiceId
     }
 
-    func configureVoice(engine: VoiceEngine, kokoroVoice: String, kokoroSpeed: Double) {
+    func configureVoice(engine: VoiceEngine, naturalVoice: String, naturalSpeed: Double) {
         voiceEngine = engine
-        self.kokoroVoice = kokoroVoice
-        self.kokoroSpeed = kokoroSpeed
+        self.naturalVoice = naturalVoice
+        self.naturalSpeed = naturalSpeed
         // Load the downloaded model in the background so the first answer doesn't wait for it
-        if engine == .kokoro, KokoroSpeech.supports(languageCode: languageCode), KokoroSpeech.shared.isDownloaded {
-            Task { await KokoroSpeech.shared.load(voice: kokoroVoice) }
+        if engine == .natural, NaturalVoice.supports(languageCode: languageCode), NaturalVoice.shared.isDownloaded {
+            Task { await NaturalVoice.shared.load(voice: naturalVoice) }
         }
     }
 
@@ -604,7 +608,9 @@ final class SpeechManager: NSObject, ObservableObject {
             if let data {
                 prepareOutput()
                 started(text)
-                AudioDataPlayer.shared.play(data: data) { [weak self] in self?.pieceFinished(generation) }
+                AudioDataPlayer.shared.play(data: data, rate: voiceEngine == .natural ? Float(naturalSpeed) : 1) { [weak self] in
+                    self?.pieceFinished(generation)
+                }
                 prepareNext()
             } else {
                 speakWithApple(text)
@@ -624,23 +630,23 @@ final class SpeechManager: NSObject, ObservableObject {
         prepared = (next, audio)
     }
 
-    /// Audio from Kokoro or ElevenLabs; nil = the built-in voice speaks directly
+    /// Audio from the natural voice or ElevenLabs; nil = the built-in voice speaks directly
     private func synthesis(of text: String) -> Task<Data?, Never>? {
         switch voiceEngine {
         case .elevenLabs:
             guard let client = elevenLabsClient else { return nil }
             let voice = elevenLabsVoiceId
             return Task { try? await client.synthesize(text: text, voiceId: voice) }
-        case .kokoro where KokoroSpeech.supports(languageCode: languageCode):
-            let kokoro = KokoroSpeech.shared
-            guard kokoro.isReady else {
+        case .natural where NaturalVoice.supports(languageCode: languageCode):
+            let natural = NaturalVoice.shared
+            guard natural.isReady else {
                 // Not downloaded or still loading → built-in voice for now
-                if kokoro.isDownloaded { Task { await kokoro.load(voice: kokoroVoice) } }
+                if natural.isDownloaded { Task { await natural.load(voice: naturalVoice) } }
                 return nil
             }
-            let voice = kokoroVoice, speed = kokoroSpeed
-            return Task { try? await kokoro.synthesize(text, voice: voice, speed: speed) }
-        case .kokoro, .apple:
+            let voice = naturalVoice
+            return Task { try? await natural.synthesize(text, voice: voice) }
+        case .natural, .apple:
             return nil
         }
     }
