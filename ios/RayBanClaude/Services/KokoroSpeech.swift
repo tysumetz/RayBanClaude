@@ -39,6 +39,7 @@ final class KokoroSpeech: ObservableObject {
     private var monitor: NWPathMonitor?
     /// Set after the first complete download – the files then stay in Application Support
     private static let downloadedKey = "KokoroModelDownloaded"
+    private static let crashKey = "KokoroLoadAttempts"
 
     private init() {
         state = UserDefaults.standard.bool(forKey: Self.downloadedKey) ? .downloaded : .notDownloaded
@@ -103,6 +104,13 @@ final class KokoroSpeech: ObservableObject {
         if state == .ready { return true }
         guard isDownloaded else { return false }
         if let loadTask { return await loadTask.value }
+        // Did loading the voice crash the app the last two times? Then the built-in voice takes over for good.
+        let crashes = UserDefaults.standard.integer(forKey: Self.crashKey)
+        guard crashes < 2 else {
+            state = .failed("This voice doesn't run on this iPhone – using the built-in one")
+            return false
+        }
+        UserDefaults.standard.set(crashes + 1, forKey: Self.crashKey)
         state = .loading
         let task = Task<Bool, Never> { [weak self] in
             let manager = KokoroAneManager(defaultVoice: voice)
@@ -120,6 +128,7 @@ final class KokoroSpeech: ObservableObject {
         }
         loadTask = task
         let ok = await task.value
+        UserDefaults.standard.set(0, forKey: Self.crashKey) // survived
         loadTask = nil
         return ok
     }
