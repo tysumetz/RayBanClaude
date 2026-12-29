@@ -30,29 +30,47 @@ struct ClaudeConfig: Codable, Equatable {
     var connectionMode: ConnectionMode = .channel
     var videoFrameInterval: TimeInterval = 1.0
     var videoJPEGQuality: Double = 0.85
-    var speechPauseThreshold: TimeInterval = 1.5
+    var speechPauseThreshold: TimeInterval = EndpointPolicy.defaultPause
     var elevenLabsVoiceId: String = "XB0fDUnXU5powFXDhCwa" // Charlotte (multilingual)
     /// Language for speech recognition and voice, e.g. "de-DE"
     var speechLanguage: String = ClaudeConfig.defaultLanguage
     /// Automatically listen again after Claude's reply (hands-free with the glasses)
     var autoListen: Bool = true
-    /// Wake word "Hey Claude" / "Claudi" – the app waits hands-free for you
+    /// Wake word "Hey Jarvis" – the app waits hands-free for you
     var wakeWordEnabled: Bool = true
     /// No PC: model for the direct Claude API
-    var directModel: String = DirectClaudeClient.defaultModel
+    var directModel: String = ModelRouter.automatic
     /// PC unreachable → automatically ask directly (only with an API key)
     var directFallback: Bool = true
     /// Web search in direct mode (weather, opening hours …; costs extra per search)
     var webSearchEnabled: Bool = true
     /// Memory: Claude remembers what you tell it about yourself (stored only on this iPhone)
     var memoryEnabled: Bool = true
-    /// Pocket mode: listen for "Hey Claude" even when the iPhone is locked (like Meta AI)
+    /// Pocket mode: listen for "Hey Jarvis" even when the iPhone is locked (like Meta AI)
     var listenWhenLocked: Bool = true
     /// Don't auto-lock the display while the app is open (uses more battery)
     var keepScreenOn: Bool = false
     /// Glasses gestures: double tap = listen, capture button = "What do you see?" (keeps the session open).
     /// Off by default – experimental until tested on real glasses.
     var glassesGestures: Bool = false
+    /// You can interrupt an answer just by talking
+    var bargeInEnabled: Bool = true
+    /// "Let me look that up." before a web search
+    var spokenAcknowledgments: Bool = true
+    var hapticsEnabled: Bool = true
+    /// Glasses camera not ready → use the iPhone camera instead (off: it often only sees your pocket)
+    var phoneCameraFallback: Bool = false
+    /// No PC: no more questions once the estimated cost of the month reaches this (US dollars)
+    var monthlyLimit: Double = 90
+    /// Old settings already taken over?
+    var settingsVersion: Int = ClaudeConfig.currentVersion
+    static let currentVersion = 3
+    /// Bluetooth audio setup for the glasses – Standard keeps the old behaviour
+    var voiceQuality: VoiceQuality = .standard
+    /// Engine for answers the iPhone speaks itself
+    var voiceEngine: VoiceEngine = .kokoro
+    var kokoroVoice: String = KokoroVoiceOption.defaultId
+    var kokoroSpeed: Double = 1.0
 
     // Secrets are stored in the Keychain, not in UserDefaults
     var channelToken: String = ""
@@ -80,7 +98,8 @@ struct ClaudeConfig: Codable, Equatable {
         case gatewayHost, remoteHost, gatewayPort, connectionMode, videoFrameInterval, videoJPEGQuality
         case speechPauseThreshold, elevenLabsVoiceId, speechLanguage, autoListen, wakeWordEnabled
         case directModel, directFallback, webSearchEnabled, memoryEnabled, listenWhenLocked, keepScreenOn
-        case glassesGestures
+        case glassesGestures, voiceQuality, voiceEngine, kokoroVoice, kokoroSpeed
+        case bargeInEnabled, spokenAcknowledgments, hapticsEnabled, phoneCameraFallback, monthlyLimit, settingsVersion
     }
 
     var isConfigured: Bool { baseURL != nil && !channelToken.isEmpty }
@@ -140,12 +159,24 @@ struct ClaudeConfig: Codable, Equatable {
         KeychainStore.set(anthropicAPIKey, for: .anthropicAPIKey)
     }
 
+    /// Was the voice engine ever saved? (false for configs from before version 2.2)
+    private static var hasStoredVoiceEngine: Bool {
+        guard let data = UserDefaults.standard.data(forKey: storageKey),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return json[CodingKeys.voiceEngine.rawValue] != nil
+    }
+
     static func load() -> ClaudeConfig {
         var config = UserDefaults.standard.data(forKey: storageKey)
             .flatMap { try? JSONDecoder().decode(ClaudeConfig.self, from: $0) } ?? ClaudeConfig()
         config.channelToken = KeychainStore.get(.channelToken)
         config.elevenLabsAPIKey = KeychainStore.get(.elevenLabsAPIKey)
         config.anthropicAPIKey = KeychainStore.get(.anthropicAPIKey)
+        // Before the voice engine setting existed, a stored ElevenLabs key meant "use ElevenLabs" –
+        // keep that for people who update (the key only lives in the Keychain, hence here).
+        if !hasStoredVoiceEngine && !config.elevenLabsAPIKey.isEmpty {
+            config.voiceEngine = .elevenLabs
+        }
         return config
     }
 }
@@ -172,5 +203,20 @@ extension ClaudeConfig {
         listenWhenLocked = try c.decodeIfPresent(Bool.self, forKey: .listenWhenLocked) ?? defaults.listenWhenLocked
         keepScreenOn = try c.decodeIfPresent(Bool.self, forKey: .keepScreenOn) ?? defaults.keepScreenOn
         glassesGestures = try c.decodeIfPresent(Bool.self, forKey: .glassesGestures) ?? defaults.glassesGestures
+        voiceQuality = (try? c.decodeIfPresent(VoiceQuality.self, forKey: .voiceQuality)) ?? defaults.voiceQuality
+        voiceEngine = (try? c.decodeIfPresent(VoiceEngine.self, forKey: .voiceEngine)) ?? defaults.voiceEngine
+        kokoroVoice = try c.decodeIfPresent(String.self, forKey: .kokoroVoice) ?? defaults.kokoroVoice
+        kokoroSpeed = try c.decodeIfPresent(Double.self, forKey: .kokoroSpeed) ?? defaults.kokoroSpeed
+        bargeInEnabled = try c.decodeIfPresent(Bool.self, forKey: .bargeInEnabled) ?? defaults.bargeInEnabled
+        spokenAcknowledgments = try c.decodeIfPresent(Bool.self, forKey: .spokenAcknowledgments) ?? defaults.spokenAcknowledgments
+        hapticsEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? defaults.hapticsEnabled
+        phoneCameraFallback = try c.decodeIfPresent(Bool.self, forKey: .phoneCameraFallback) ?? defaults.phoneCameraFallback
+        monthlyLimit = try c.decodeIfPresent(Double.self, forKey: .monthlyLimit) ?? defaults.monthlyLimit
+        settingsVersion = Self.currentVersion
+        // First start of J.A.R.V.i.S.: faster pause and automatic model for everyone who had the old app
+        if try c.decodeIfPresent(Int.self, forKey: .settingsVersion) ?? 0 < Self.currentVersion {
+            speechPauseThreshold = min(speechPauseThreshold, defaults.speechPauseThreshold)
+            directModel = defaults.directModel
+        }
     }
 }

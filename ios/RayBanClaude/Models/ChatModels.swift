@@ -76,7 +76,7 @@ struct TranscriptMessage: Identifiable, Equatable {
     let role: Role
     var text: String
     let timestamp: Date
-    let toolCalls: [String]
+    var toolCalls: [String]
     let attachments: [Attachment]
     var delivered: Bool
 
