@@ -9,7 +9,7 @@ struct PermissionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("J.A.R.V.i.S. wants to run \(request.toolName)", systemImage: "lock.shield.fill")
+            Label("J.A.R.V.I.S. wants to run \(request.toolName)", systemImage: "lock.shield.fill")
                 .font(.hudDisplay(13))
                 .foregroundStyle(Color.hudGold)
                 .hudGlow(.hudGold, radius: 4)

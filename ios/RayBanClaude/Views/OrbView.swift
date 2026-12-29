@@ -2,7 +2,7 @@ import MetalKit
 import SwiftUI
 import UIKit
 
-/// What J.A.R.V.i.S. is doing – the orb shows it
+/// What J.A.R.V.I.S. is doing – the orb shows it
 enum OrbMood: Equatable {
     case idle, listening, thinking, searching, speaking, offline
 }

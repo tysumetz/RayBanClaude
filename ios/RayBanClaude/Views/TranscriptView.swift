@@ -51,7 +51,7 @@ struct MessageBubble: View {
             if isUser { Spacer(minLength: 60) }
             VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
                 HStack(spacing: 4) {
-                    Text(isUser ? "You" : "J.A.R.V.i.S.")
+                    Text(isUser ? "You" : "J.A.R.V.I.S.")
                         .font(.hudMono(10, weight: .semibold))
                         .foregroundStyle(roleColor)
                     if isUser && !message.delivered {

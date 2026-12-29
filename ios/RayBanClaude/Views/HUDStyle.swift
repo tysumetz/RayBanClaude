@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// Look of J.A.R.V.i.S.: white and ice blue, soft glass, native type. All colors live here.
+// Look of J.A.R.V.I.S.: white and ice blue, soft glass, native type. All colors live here.
 
 extension Color {
     /// Color from a 24-bit value like 0x49E2FF
@@ -21,7 +21,7 @@ extension Color {
         })
     }
 
-    // Official J.A.R.V.i.S. colors
+    // Official J.A.R.V.I.S. colors
     static let brandWhite = Color(rgb: 0xFFFFFF)
     static let brandIce = Color(rgb: 0xF3FAFF)
     static let brandLightBlue = Color(rgb: 0xBDE8FF)

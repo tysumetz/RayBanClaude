@@ -217,7 +217,7 @@ struct SettingsView: View {
                 LabeledContent {
                     Text(viewModel.config.memoryEnabled ? "\(viewModel.memory.items.count) entries" : "off")
                 } label: {
-                    Label("What J.A.R.V.i.S. knows about you", systemImage: "brain.head.profile")
+                    Label("What J.A.R.V.I.S. knows about you", systemImage: "brain.head.profile")
                 }
             }
         } header: {
@@ -487,7 +487,7 @@ struct SettingsView: View {
                 Link(destination: url) { Label("Project on GitHub", systemImage: "chevron.left.forwardslash.chevron.right") }
             }
         } header: {
-            HUDLabel("About J.A.R.V.i.S.")
+            HUDLabel("About J.A.R.V.I.S.")
         } footer: {
             Text("Open source (MIT), fork of visionclaude. Unofficial project – not affiliated with Meta, Ray-Ban/EssilorLuxottica or Anthropic.")
         }
@@ -639,7 +639,7 @@ struct RayBanInstructionsView: View {
                         Text("Developer mode can switch itself off after firmware updates – if so, turn it on again.")
                             .font(.caption).foregroundStyle(Color.hudMuted)
                     }
-                    Section(hud: "2 · Connect in J.A.R.V.i.S.") {
+                    Section(hud: "2 · Connect in J.A.R.V.I.S.") {
                         step(3, "Settings → \"Connect glasses via Meta AI\"")
                         step(4, "In the Meta AI app tap \"Allow\" – you will land back here")
                         step(5, "Switch to \"Glasses\" at the bottom right and confirm the camera permission")

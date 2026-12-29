@@ -72,7 +72,7 @@ struct ContentView: View {
 
     private var topBar: some View {
         ZStack {
-            Text("J.A.R.V.i.S.")
+            Text("J.A.R.V.I.S.")
                 .font(.headline.weight(.medium))
                 .tracking(2)
                 .foregroundStyle(Color.hudInk)
@@ -402,7 +402,7 @@ struct ContentView: View {
     private var pairingMessage: String {
         let host = viewModel.pendingPairing?.host ?? ""
         let port = viewModel.pendingPairing.map { String($0.port) } ?? ""
-        return "J.A.R.V.i.S. will connect to \(host):\(port). Only confirm if you just scanned the QR code in your own dashboard."
+        return "J.A.R.V.I.S. will connect to \(host):\(port). Only confirm if you just scanned the QR code in your own dashboard."
     }
 
     private func hideNoticeLater(_ notice: String?) {
@@ -419,7 +419,7 @@ struct ContentView: View {
             await viewModel.connect()
             if viewModel.config.voiceEngine == .natural { NaturalVoice.shared.downloadOnWiFi(voice: viewModel.config.naturalVoice) }
         } else {
-            viewModel.errorMessage = "I'm not allowed to use the microphone. Turn on Microphone and Speech Recognition for J.A.R.V.i.S. in iPhone Settings. You can still type."
+            viewModel.errorMessage = "I'm not allowed to use the microphone. Turn on Microphone and Speech Recognition for J.A.R.V.I.S. in iPhone Settings. You can still type."
             await viewModel.connect()
         }
     }

@@ -1,4 +1,4 @@
-/// The look of the orb: three translucent veils cut from the official J.A.R.V.i.S. image, each drifting in its own current.
+/// The look of the orb: three translucent veils cut from the official J.A.R.V.I.S. image, each drifting in its own current.
 /// Compiled on the device at the first start (Metal source as text), so building the app needs no extra tools.
 enum OrbShader {
     static let source = """
