@@ -3,7 +3,7 @@ import Foundation
 /// Decides how long to wait after the last word before a question counts as finished.
 ///
 /// Complete-sounding questions go out quickly; if the sentence clearly is not over
-/// ("remind me to …", "and …", "um"), J.A.R.V.i.S. waits longer.
+/// ("remind me to …", "and …", "um"), J.A.R.V.I.S. waits longer.
 enum EndpointPolicy {
     static let defaultPause: TimeInterval = 0.75
     private static let shortest: TimeInterval = 0.5

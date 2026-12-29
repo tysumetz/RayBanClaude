@@ -52,6 +52,6 @@ enum WakeWord {
         return String(text[match.commandStart...]).trimmingCharacters(in: trimSet)
     }
 
-    /// Does J.A.R.V.i.S. say its own name in this text? Then hearing it is no interruption.
+    /// Does J.A.R.V.I.S. say its own name in this text? Then hearing it is no interruption.
     static func isSpoken(in text: String) -> Bool { match(in: text) != nil }
 }

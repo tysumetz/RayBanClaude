@@ -1,6 +1,6 @@
 import Foundation
 
-/// Keeps J.A.R.V.i.S. from hearing and answering itself, and finds out whether you interrupted it.
+/// Keeps J.A.R.V.I.S. from hearing and answering itself, and finds out whether you interrupted it.
 ///
 /// While it is speaking, the microphone also picks up its own voice. Everything that matches
 /// the words just spoken is ignored; only new words count as you talking.
@@ -50,7 +50,7 @@ enum EchoGuard {
         TextMatch.tokens(heard).dropFirst(skipWords).map(\.original).joined(separator: " ")
     }
 
-    /// Is this text just the tail of what J.A.R.V.i.S. said itself?
+    /// Is this text just the tail of what J.A.R.V.I.S. said itself?
     static func isEcho(_ heard: String, of spoken: String) -> Bool {
         let words = TextMatch.words(heard)
         guard words.count >= 3 else { return false }

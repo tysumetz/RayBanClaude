@@ -2,7 +2,7 @@ import Foundation
 
 /// Cuts a streamed answer into pieces that can be spoken straight away.
 ///
-/// The first piece may already end at a comma so J.A.R.V.i.S. starts talking early;
+/// The first piece may already end at a comma so J.A.R.V.I.S. starts talking early;
 /// afterwards only whole sentences are spoken, which sounds natural.
 struct SpeechSegmenter {
     /// Shortest first piece that may end at a comma or similar
@@ -80,7 +80,7 @@ struct SpeechSegmenter {
         while start > 0, !buffer[start - 1].isWhitespace { start -= 1 }
         let word = String(buffer[start..<dot]).lowercased().trimmingCharacters(in: .punctuationCharacters)
         if word.count == 1, word.first?.isLetter == true, word != "i" { return true }
-        // "p.m.", "J.A.R.V.i.S.", "U.S."
+        // "p.m.", "J.A.R.V.I.S.", "U.S."
         if word.contains("."), word.contains(where: \.isLetter), !word.contains("/") { return word.split(separator: ".").allSatisfy { $0.count == 1 } }
         // List number at the start: "1. First …"
         if !word.isEmpty, word.allSatisfy(\.isNumber), start == 0, word.count <= 2 { return true }
@@ -94,7 +94,8 @@ struct SpeechSegmenter {
         text = text.replacingOccurrences(of: #"https?://\S+"#, with: "the link", options: .regularExpression)
         text = text.replacingOccurrences(of: #"[*_`#]+"#, with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: #"^\s*[-•]\s+"#, with: "", options: .regularExpression)
-        text = text.replacingOccurrences(of: "J.A.R.V.i.S.", with: "Jarvis")
+        text = text.replacingOccurrences(of: "J.A.R.V.I.S.", with: "Jarvis", options: .caseInsensitive)
+        text = text.replacingOccurrences(of: "J.A.R.V.I.S", with: "Jarvis", options: .caseInsensitive)
         text = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.contains { $0.isLetter || $0.isNumber } ? text : ""
