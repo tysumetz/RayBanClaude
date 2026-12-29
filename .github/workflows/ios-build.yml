@@ -34,6 +34,9 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      - name: Logic tests
+        run: sh ios/Tests/run.sh
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

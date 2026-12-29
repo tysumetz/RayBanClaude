@@ -51,7 +51,7 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl ui "$UDID" appearance light
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
           xcrun simctl install "$UDID" ios/build/Build/Products/Debug-iphonesimulator/RayBanClaude.app
 
@@ -66,9 +66,21 @@ jobs:
             # Smoke test: is the app still running?
             xcrun simctl spawn "$UDID" launchctl list | grep -q "com.raybanclaude.app" || { echo "App crashed ($NAME)"; exit 1; }
           }
-          NAME=1-gespraech shoot
-          NAME=2-anruf-rueckfrage shoot -demoConfirm
-          NAME=3-einstellungen shoot -demoSettings
+          NAME=1-home shoot
+          NAME=2-speaking shoot -demoState speaking
+          NAME=3-thinking shoot -demoState thinking
+          NAME=4-offline shoot -demoState offline
+          NAME=5-confirm shoot -demoConfirm
+          NAME=6-history shoot -demoHistory
+          NAME=7-settings shoot -demoSettings
+          xcrun simctl ui "$UDID" appearance dark
+          NAME=8-dark shoot -demoState searching
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl ui "$UDID" content_size accessibility-large
+          NAME=9-large-text shoot -demoState speaking
+          xcrun simctl ui "$UDID" content_size medium
+          xcrun simctl terminate "$UDID" com.raybanclaude.app || true
+          xcrun simctl io "$UDID" screenshot screenshots/10-icon.png
           ls -la screenshots
 
       - name: Crash reports
