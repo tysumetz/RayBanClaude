@@ -20,11 +20,7 @@ struct TranscriptView: View {
                 withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo(lastId, anchor: .bottom) }
             }
         }
-        .background(Color.hudBackground.opacity(0.6))
-        .clipShape(RoundedRectangle(cornerRadius: HUDMetrics.radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: HUDMetrics.radius, style: .continuous)
-            .strokeBorder(Color.hudLine, lineWidth: HUDMetrics.hairline))
-        .overlay(HUDCorners(length: 12).stroke(Color.hudCyan.opacity(0.75), lineWidth: 1.5))
+        .defaultScrollAnchor(.bottom)
     }
 }
 
@@ -47,8 +43,7 @@ struct MessageBubble: View {
 
     private var isUser: Bool { message.role == .user }
 
-    /// You in gold, Claude in cyan
-    private var roleColor: Color { isUser ? .hudGold : .hudCyan }
+    private var roleColor: Color { isUser ? .hudInk : .hudCyan }
 
     private var bubble: some View {
         let shape = RoundedRectangle(cornerRadius: HUDMetrics.radius, style: .continuous)
@@ -56,18 +51,16 @@ struct MessageBubble: View {
             if isUser { Spacer(minLength: 60) }
             VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
                 HStack(spacing: 4) {
-                    Text(isUser ? "You" : "Claude")
+                    Text(isUser ? "You" : "J.A.R.V.i.S.")
                         .font(.hudMono(10, weight: .semibold))
-                        .tracking(1.2)
                         .foregroundStyle(roleColor)
-                        .textCase(.uppercase)
                     if isUser && !message.delivered {
                         Image(systemName: "clock").font(.system(size: 8)).foregroundStyle(Color.hudMuted)
                             .accessibilityLabel("sending")
                     }
                 }
                 Text(message.text)
-                    .font(.system(size: 14))
+                    .font(.body)
                     .foregroundStyle(Color.hudInk)
                     .multilineTextAlignment(isUser ? .trailing : .leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -90,12 +83,7 @@ struct MessageBubble: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(roleColor.opacity(isUser ? 0.1 : 0.07), in: shape)
-            // Glowing edge on the speaker's own side: Claude on the left, you on the right
-            .overlay(alignment: isUser ? .trailing : .leading) {
-                Rectangle().fill(roleColor).frame(width: 2).shadow(color: roleColor, radius: 3)
-            }
-            .overlay(shape.strokeBorder(roleColor.opacity(isUser ? 0.35 : 0.25), lineWidth: HUDMetrics.hairline))
+            .background(isUser ? Color.brandLightBlue.opacity(0.35) : Color.hudPanel, in: shape)
             .clipShape(shape)
             if !isUser { Spacer(minLength: 60) }
         }

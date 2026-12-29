@@ -1,8 +1,7 @@
 import SwiftUI
 import UIKit
 
-// Hologram HUD like the project page (docs/index.html) and the PC dashboard (channel/dashboard.css).
-// All UI colors live here – mode colors stay in VisionMode.
+// Look of J.A.R.V.i.S.: white and ice blue, soft glass, native type. All colors live here.
 
 extension Color {
     /// Color from a 24-bit value like 0x49E2FF
@@ -15,57 +14,65 @@ extension Color {
         )
     }
 
-    /// Night blue – base of all surfaces
-    static let hudBackground = Color(rgb: 0x02080F)
-    /// Slightly lighter base, e.g. for fields
-    static let hudSurface = Color(rgb: 0x061522)
-    /// Semi-transparent panel over camera image and grid
-    static let hudPanel = Color(rgb: 0x081E2E, opacity: 0.78)
-    /// Glowing cyan – primary color
-    static let hudCyan = Color(rgb: 0x49E2FF)
-    /// Gold – secondary color (user, timer, follow-up questions)
-    static let hudGold = Color(rgb: 0xFFB648)
+    /// Different color in light and dark mode
+    init(light: UInt32, dark: UInt32, lightOpacity: Double = 1, darkOpacity: Double = 1) {
+        self.init(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(Color(rgb: dark, opacity: darkOpacity)) : UIColor(Color(rgb: light, opacity: lightOpacity))
+        })
+    }
+
+    // Official J.A.R.V.i.S. colors
+    static let brandWhite = Color(rgb: 0xFFFFFF)
+    static let brandIce = Color(rgb: 0xF3FAFF)
+    static let brandLightBlue = Color(rgb: 0xBDE8FF)
+    static let brandCyan = Color(rgb: 0x48E5F5)
+    static let brandBlue = Color(rgb: 0x258BFF)
+    static let brandNavy = Color(rgb: 0x10243E)
+    static let brandMidnight = Color(rgb: 0x071426)
+
+    /// Base of all surfaces
+    static let hudBackground = Color(light: 0xFFFFFF, dark: 0x071426)
+    /// Slightly different base, e.g. for fields
+    static let hudSurface = Color(light: 0xF3FAFF, dark: 0x10243E)
+    /// Semi-transparent panel
+    static let hudPanel = Color(light: 0xFFFFFF, dark: 0x10243E, lightOpacity: 0.72, darkOpacity: 0.66)
+    /// Primary color for controls (dark enough to read on white)
+    static let hudCyan = Color(light: 0x1673E0, dark: 0x6BB8FF)
+    /// Secondary color (timers, follow-up questions)
+    static let hudGold = Color(light: 0x10243E, dark: 0xBDE8FF)
     /// Hairlines
-    static let hudLine = Color(rgb: 0x133447)
-    static let hudLineStrong = Color(rgb: 0x1F5A73)
+    static let hudLine = Color(light: 0xBDE8FF, dark: 0x258BFF, lightOpacity: 0.6, darkOpacity: 0.22)
+    static let hudLineStrong = Color(light: 0xBDE8FF, dark: 0x258BFF, lightOpacity: 0.95, darkOpacity: 0.38)
     /// Text
-    static let hudInk = Color(rgb: 0xDFF7FF)
-    static let hudMuted = Color(rgb: 0x86A9BB)
+    static let hudInk = Color(light: 0x10243E, dark: 0xF3FAFF)
+    static let hudMuted = Color(light: 0x50667F, dark: 0x9DB6D0)
     /// Status colors
-    static let hudOK = Color(rgb: 0x4DFFB0)
-    static let hudWarn = Color(rgb: 0xFFD166)
-    static let hudBad = Color(rgb: 0xFF5D73)
-    /// Glow, rings and grid (cyan with low opacity)
-    static let hudGlow = Color(rgb: 0x49E2FF, opacity: 0.35)
-    static let hudRing = Color(rgb: 0x49E2FF, opacity: 0.26)
-    static let hudRingStrong = Color(rgb: 0x49E2FF, opacity: 0.62)
-    static let hudGrid = Color(rgb: 0x49E2FF, opacity: 0.05)
-    /// Center of the mocked-up camera image in demo mode (like the viewfinder on the project page)
-    static let hudViewfinder = Color(rgb: 0x1A2129)
+    static let hudOK = Color(light: 0x0B7F6B, dark: 0x5FE3C4)
+    static let hudWarn = Color(light: 0x9A5B00, dark: 0xFFCB6B)
+    static let hudBad = Color(light: 0xC22B45, dark: 0xFF8093)
+    static let hudGlow = Color(light: 0x48E5F5, dark: 0x258BFF, lightOpacity: 0.35, darkOpacity: 0.35)
 }
 
 extension Font {
-    /// Technical typeface for status lines, labels and numbers (SF Mono)
+    /// Small text for labels and status – native typeface, grows with the text size setting
     static func hudMono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+        .system(size: UIFontMetrics.default.scaledValue(for: max(size, 12)), weight: weight)
     }
 
-    /// Wide headline typeface (SF Pro Expanded)
+    /// Headlines
     static func hudDisplay(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight).width(.expanded)
+        .system(size: UIFontMetrics.default.scaledValue(for: size + 2), weight: weight)
     }
 }
 
-/// Small corner radius instead of round cards
 enum HUDMetrics {
-    static let radius: CGFloat = 3
-    static let hairline: CGFloat = 1
+    static let radius: CGFloat = 18
+    static let hairline: CGFloat = 0.5
 }
 
 // MARK: - Panels
 
-/// Angular panel: semi-transparent surface, hairline, optional glowing border, accent edge on the left
-/// and color shimmer. Content is not clipped (the reactor rings extend past the edge).
+/// Soft glass panel
 struct HUDPanelModifier: ViewModifier {
     var border: Color = .hudLine
     var glow: Color?
@@ -76,20 +83,13 @@ struct HUDPanelModifier: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: HUDMetrics.radius, style: .continuous)
         content
             .background {
-                ZStack(alignment: .leading) {
-                    shape.fill(.ultraThinMaterial).opacity(0.6)
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
                     shape.fill(Color.hudPanel)
-                    if let tint {
-                        shape.fill(tint.opacity(0.14))
-                    }
-                    if let accent {
-                        Rectangle().fill(accent).frame(width: 2).shadow(color: accent, radius: 4)
-                    }
                 }
-                .clipShape(shape)
-                .shadow(color: glow ?? .clear, radius: glow == nil ? 0 : 14)
+                .shadow(color: Color.brandNavy.opacity(0.08), radius: 14, y: 6)
             }
-            .overlay(shape.strokeBorder(border, lineWidth: HUDMetrics.hairline))
+            .overlay(shape.strokeBorder(Color.hudLine, lineWidth: HUDMetrics.hairline))
     }
 }
 
@@ -98,10 +98,8 @@ extension View {
         modifier(HUDPanelModifier(border: border, glow: glow, accent: accent, tint: tint))
     }
 
-    /// Soft glow in the content's color
-    func hudGlow(_ color: Color = .hudCyan, radius: CGFloat = 6) -> some View {
-        shadow(color: color.opacity(0.7), radius: radius)
-    }
+    /// Kept as a hook for the older screens – the new look glows only in the orb
+    func hudGlow(_ color: Color = .hudCyan, radius: CGFloat = 6) -> some View { self }
 
     /// Background and rows for lists in settings, memory and guides
     func hudList() -> some View {
@@ -117,50 +115,14 @@ extension View {
     }
 }
 
-/// Corner brackets like the viewfinder on the project page
-struct HUDCorners: Shape {
-    var length: CGFloat = 12
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let corners: [(CGPoint, CGFloat, CGFloat)] = [
-            (CGPoint(x: rect.minX, y: rect.minY), 1, 1),
-            (CGPoint(x: rect.maxX, y: rect.minY), -1, 1),
-            (CGPoint(x: rect.minX, y: rect.maxY), 1, -1),
-            (CGPoint(x: rect.maxX, y: rect.maxY), -1, -1),
-        ]
-        for (point, dx, dy) in corners {
-            path.move(to: CGPoint(x: point.x + dx * length, y: point.y))
-            path.addLine(to: point)
-            path.addLine(to: CGPoint(x: point.x, y: point.y + dy * length))
-        }
-        return path
-    }
-}
-
-/// Night-blue base with a fine grid and glow at the top right
+/// Background of all screens: white to ice blue, or midnight to navy
 struct HUDBackdrop: View {
-    var spacing: CGFloat = 40
-
     var body: some View {
-        ZStack {
-            Color.hudBackground
-            Canvas { context, size in
-                var grid = Path()
-                for x in stride(from: 0, through: size.width, by: spacing) {
-                    grid.move(to: CGPoint(x: x, y: 0))
-                    grid.addLine(to: CGPoint(x: x, y: size.height))
-                }
-                for y in stride(from: 0, through: size.height, by: spacing) {
-                    grid.move(to: CGPoint(x: 0, y: y))
-                    grid.addLine(to: CGPoint(x: size.width, y: y))
-                }
-                context.stroke(grid, with: .color(.hudGrid), lineWidth: HUDMetrics.hairline)
-            }
-            RadialGradient(colors: [Color.hudCyan.opacity(0.12), .clear],
-                           center: UnitPoint(x: 0.78, y: -0.05), startRadius: 0, endRadius: 420)
-        }
-        .allowsHitTesting(false)
+        LinearGradient(colors: [Color.hudBackground, Color.hudBackground, Color.hudSurface,
+                                Color(light: 0xBDE8FF, dark: 0x10243E, lightOpacity: 0.75)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+            .background(Color.hudBackground)
+            .allowsHitTesting(false)
     }
 }
 
@@ -176,10 +138,9 @@ struct HUDLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.hudMono(11, weight: .semibold))
-            .tracking(1.2)
-            .textCase(.uppercase)
-            .foregroundStyle(color)
+            .font(.footnote.weight(.semibold))
+            .textCase(nil)
+            .foregroundStyle(Color.hudMuted)
     }
 }
 
@@ -199,95 +160,27 @@ struct HUDStepBadge: View {
             .font(.hudMono(13, weight: .semibold))
             .foregroundStyle(Color.hudCyan)
             .frame(width: 24, height: 24)
-            .background(Color.hudGlow.opacity(0.35), in: RoundedRectangle(cornerRadius: HUDMetrics.radius))
-            .overlay(RoundedRectangle(cornerRadius: HUDMetrics.radius).strokeBorder(Color.hudCyan, lineWidth: HUDMetrics.hairline))
+            .background(Color.hudGlow.opacity(0.35), in: Circle())
+            .overlay(Circle().strokeBorder(Color.hudCyan, lineWidth: HUDMetrics.hairline))
             .hudGlow(radius: 4)
     }
 }
 
 // MARK: - Buttons
 
-/// Angular button: filled (primary action) or outlined
+/// Rounded button: filled (primary action) or quiet
 struct HUDButtonStyle: ButtonStyle {
     var color: Color = .hudCyan
     var filled = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: HUDMetrics.radius, style: .continuous)
         configuration.label
-            .font(.hudDisplay(13))
-            .textCase(.uppercase)
-            .tracking(0.6)
+            .font(.body.weight(.semibold))
             .foregroundStyle(filled ? Color.hudBackground : color)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(filled ? color : color.opacity(0.08), in: shape)
-            .overlay(shape.strokeBorder(color.opacity(filled ? 1 : 0.7), lineWidth: HUDMetrics.hairline))
-            .shadow(color: filled ? color.opacity(0.45) : .clear, radius: 10)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 46)
+            .background(filled ? color : color.opacity(0.10), in: Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
-    }
-}
-
-// MARK: - Reactor rings
-
-/// Slowly rotating rings around the microphone button while the app waits for "Hey Claude".
-/// With "Reduce Motion" enabled, the rings stand still.
-struct ReactorRings: View {
-    let diameter: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// Rotation periods in seconds as on the project page (26 s, 80 s, 48 s, 18 s)
-    private enum Period {
-        static let outer = 26.0
-        static let ticks = 80.0
-        static let dashed = 48.0
-        static let arc = 18.0
-        static let pulse = 4.2
-    }
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
-            let time = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
-            rings(time: time)
-        }
-        .frame(width: diameter, height: diameter)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private func angle(_ time: Double, period: Double, reverse: Bool = false) -> Angle {
-        let turns = (time / period).truncatingRemainder(dividingBy: 1)
-        return .degrees((reverse ? -360 : 360) * turns)
-    }
-
-    private func rings(time: Double) -> some View {
-        // 60 tick marks all around, each one seventh of its section wide
-        let tickDiameter = diameter * 0.9
-        let tickStep: CGFloat = .pi * tickDiameter / 60
-        let pulse = reduceMotion ? 1 : 0.72 + 0.28 * cos(2 * Double.pi * time / Period.pulse)
-        return ZStack {
-            Circle()
-                .fill(RadialGradient(colors: [Color.hudGlow, .clear], center: .center,
-                                     startRadius: 0, endRadius: diameter / 2))
-                .opacity(pulse)
-            Circle()
-                .trim(from: 0, to: 0.5)
-                .stroke(Color.hudRingStrong, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                .rotationEffect(angle(time, period: Period.outer))
-            Circle()
-                .stroke(Color.hudRing, style: StrokeStyle(lineWidth: 3, dash: [tickStep * 0.15, tickStep * 0.85]))
-                .frame(width: tickDiameter, height: tickDiameter)
-                .rotationEffect(angle(time, period: Period.ticks, reverse: true))
-            Circle()
-                .stroke(Color.hudRing, style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-                .frame(width: diameter * 0.8, height: diameter * 0.8)
-                .rotationEffect(angle(time, period: Period.dashed, reverse: true))
-            Circle()
-                .trim(from: 0.5, to: 1)
-                .stroke(Color.hudRing, style: StrokeStyle(lineWidth: 4))
-                .frame(width: diameter * 0.72, height: diameter * 0.72)
-                .rotationEffect(angle(time, period: Period.arc))
-        }
     }
 }
 
@@ -295,21 +188,10 @@ struct ReactorRings: View {
 
 @MainActor
 enum HUDAppearance {
-    /// Navigation bar titles (Settings, Memory …) in technical type with glow
+    /// Navigation bar titles in the text color of the app
     static func apply() {
-        let glow = NSShadow()
-        glow.shadowColor = UIColor(Color.hudCyan).withAlphaComponent(0.55)
-        glow.shadowBlurRadius = 12
-        glow.shadowOffset = .zero
         let bar = UINavigationBar.appearance()
-        bar.largeTitleTextAttributes = [
-            .font: UIFont.systemFont(ofSize: 30, weight: .semibold, width: .expanded),
-            .foregroundColor: UIColor(Color.hudInk),
-            .shadow: glow,
-        ]
-        bar.titleTextAttributes = [
-            .font: UIFont.monospacedSystemFont(ofSize: 15, weight: .semibold),
-            .foregroundColor: UIColor(Color.hudInk),
-        ]
+        bar.largeTitleTextAttributes = [.foregroundColor: UIColor(Color.hudInk)]
+        bar.titleTextAttributes = [.foregroundColor: UIColor(Color.hudInk)]
     }
 }

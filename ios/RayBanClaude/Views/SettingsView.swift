@@ -4,6 +4,7 @@ struct SettingsView: View {
     @ObservedObject var viewModel: SessionViewModel
     @ObservedObject var rayBanManager: RayBanManager
     @ObservedObject var modeManager: ModeManager
+    @ObservedObject private var kokoro = KokoroSpeech.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var portText = ""
@@ -20,11 +21,13 @@ struct SettingsView: View {
                 Group {
                     connectionSection
                     directSection
+                    speedSection
                     memorySection
                     modesSection
                     cameraSection
                     rayBanSection
                     voiceSection
+                    voiceEngineSection
                     aboutSection
                 }
                 .hudSection()
@@ -63,7 +66,6 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(viewModel.isConnected ? "Connected" : "Not connected")
                         .font(.hudDisplay(15))
-                        .textCase(.uppercase)
                         .foregroundStyle(Color.hudInk)
                     Text(connectionDetail)
                         .font(.caption).foregroundStyle(Color.hudMuted)
@@ -157,28 +159,53 @@ struct SettingsView: View {
                 Label("This does not look like an Anthropic API key (starts with sk-ant-)", systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(Color.hudWarn)
             }
-            Picker("Model", selection: $viewModel.config.directModel) {
-                ForEach(DirectClaudeClient.models) { model in
-                    VStack(alignment: .leading) {
-                        Text(model.name)
-                        Text(model.hint).font(.caption).foregroundStyle(.secondary)
-                    }
-                    .tag(model.id)
+            Picker("Brain", selection: $viewModel.config.directModel) {
+                Text("Automatic").tag(ModelRouter.automatic)
+                ForEach(viewModel.directClient.catalog.entries, id: \.id) { Text($0.name).tag($0.id) }
+                // A fixed model that is no longer offered stays visible until you change it
+                if viewModel.config.directModel != ModelRouter.automatic,
+                   !viewModel.directClient.catalog.entries.contains(where: { $0.id == viewModel.config.directModel }) {
+                    Text(viewModel.config.directModel).tag(viewModel.config.directModel)
                 }
             }
             if viewModel.config.connectionMode.usesPC {
                 Toggle("Automatic when the PC is unreachable", isOn: $viewModel.config.directFallback)
             }
             Toggle("Web search (weather, opening hours …)", isOn: $viewModel.config.webSearchEnabled)
+            LabeledContent("This session", value: sessionCostText)
+            LabeledContent("This month (estimate)", value: String(format: "$%.2f", viewModel.ledger.spent(in: Date())))
+            Stepper("Monthly limit: $\(Int(viewModel.config.monthlyLimit))", value: $viewModel.config.monthlyLimit, in: 5...200, step: 5)
             if let url = URL(string: "https://console.anthropic.com/settings/keys") {
                 Link(destination: url) { Label("Create an API key at Anthropic", systemImage: "key") }
             }
         } header: {
             HUDLabel("No PC (on the go)")
         } footer: {
-            Text("Costs per question – with Claude Opus 5.5 usually 1–3 cents, Sonnet about half, Haiku a fraction; each web search about 1 cent. Your Claude subscription does not apply here – on the go it only works through your subscription with Tailscale (see above). PC tools (email, files) are not available without the PC – timers, calls, navigation and photos are. The key is stored only in this iPhone's Keychain.")
+            Text("Automatic uses a quick brain for easy questions, a smarter one for normal ones and the smartest when you say “think hard”. The app looks up the newest Claude models by itself. Costs are estimates; each web search is about 1 cent. The key is stored only in this iPhone's Keychain.")
         }
     }
+
+    private var sessionCostText: String {
+        let questions = viewModel.sessionQuestions
+        return "\(questions) question\(questions == 1 ? "" : "s") · about $\(String(format: "%.2f", viewModel.sessionCost))"
+    }
+
+    // MARK: - Speed
+
+    private var speedSection: some View {
+        Section {
+            LabeledContent("Starts talking after", value: seconds(viewModel.latency.medianFirstSound))
+            LabeledContent("The old way would take", value: seconds(viewModel.latency.medianOldWay))
+            LabeledContent("Measured answers", value: "\(viewModel.latency.samples.count)")
+            if !viewModel.lastModelName.isEmpty { LabeledContent("Last brain", value: viewModel.lastModelName) }
+        } header: {
+            HUDLabel("Speed")
+        } footer: {
+            Text("Measured on this iPhone, from your last word to the first sound (middle value of the last answers). “The old way” waits 1.5 seconds and then for the complete answer.")
+        }
+    }
+
+    private func seconds(_ value: Double?) -> String { value.map { String(format: "%.1f s", $0) } ?? "–" }
 
     // MARK: - Memory
 
@@ -190,13 +217,13 @@ struct SettingsView: View {
                 LabeledContent {
                     Text(viewModel.config.memoryEnabled ? "\(viewModel.memory.items.count) entries" : "off")
                 } label: {
-                    Label("What Claude knows about you", systemImage: "brain.head.profile")
+                    Label("What J.A.R.V.i.S. knows about you", systemImage: "brain.head.profile")
                 }
             }
         } header: {
             HUDLabel("Memory")
         } footer: {
-            Text("\"Hey Claude, remember …\" – Claude keeps it, with or without the PC. Knowledge from your Claude chats comes in by pasting or directly through the Claude desktop app on the PC (\"Transfer what you know about me to the glasses\").")
+            Text("\"Hey Jarvis, remember …\" – Claude keeps it, with or without the PC. Knowledge from your Claude chats comes in by pasting or directly through the Claude desktop app on the PC (\"Transfer what you know about me to the glasses\").")
         }
     }
 
@@ -242,6 +269,7 @@ struct SettingsView: View {
             .pickerStyle(.segmented)
 
             LabeledContent("Status", value: viewModel.frameSourceStatus.label)
+            Toggle("Use iPhone camera if the glasses aren't ready", isOn: $viewModel.config.phoneCameraFallback)
 
             VStack(alignment: .leading) {
                 LabeledContent("Send image to Claude every", value: String(format: "%.1f s", viewModel.config.videoFrameInterval))
@@ -334,33 +362,113 @@ struct SettingsView: View {
                 LabeledContent("Send after speech pause", value: String(format: "%.1f s", viewModel.config.speechPauseThreshold))
                 Slider(value: $viewModel.config.speechPauseThreshold, in: 0.5...3.0, step: 0.25)
             }
-            Toggle("Wake word \"Hey Claude\" / \"Claudi\"", isOn: $viewModel.config.wakeWordEnabled)
+            Toggle("Wake word \"Hey Jarvis\"", isOn: $viewModel.config.wakeWordEnabled)
+            Toggle("Interrupt by talking", isOn: $viewModel.config.bargeInEnabled)
+            Toggle("Say \"Let me look that up\"", isOn: $viewModel.config.spokenAcknowledgments)
+            Toggle("Vibration", isOn: $viewModel.config.hapticsEnabled)
             Toggle("Keep listening briefly after the answer", isOn: $viewModel.config.autoListen)
             Toggle("Keep listening when the iPhone is locked", isOn: $viewModel.config.listenWhenLocked)
             Toggle("Keep display on while the app is open", isOn: $viewModel.config.keepScreenOn)
 
-            if viewModel.config.connectionMode != .channel {
-                LabeledContent("ElevenLabs key") {
-                    SecureField("optional", text: $viewModel.config.elevenLabsAPIKey)
-                        .multilineTextAlignment(.trailing)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                }
-                if !viewModel.config.elevenLabsAPIKey.isEmpty {
-                    Picker("Voice", selection: $viewModel.config.elevenLabsVoiceId) {
-                        ForEach(ElevenLabsVoice.allVoices) { Text("\($0.name) – \($0.description)").tag($0.id) }
-                    }
-                }
+            Picker("Voice quality", selection: $viewModel.config.voiceQuality) {
+                ForEach(VoiceQuality.allCases) { Text($0.label).tag($0) }
             }
         } header: {
             HUDLabel("Language & Voice")
         } footer: {
             Text((viewModel.config.wakeWordEnabled
-                  ? "With the wake word the app listens hands-free – like Meta AI, even with the iPhone locked in your pocket (the orange microphone dot then appears at the top right). Say \"Hey Claude\" or \"Claudi\" and then your question. Recognition runs only on the iPhone. "
+                  ? "With the wake word the app listens hands-free – like Meta AI, even with the iPhone locked in your pocket (the orange microphone dot then appears at the top right). Say \"Hey Jarvis\" and then your question. Recognition runs only on the iPhone. "
                   : "")
-                 + (viewModel.config.connectionMode == .channel
-                 ? "The default is the free iPhone voice. You set an ElevenLabs voice in the PC dashboard. Tip: under iOS Settings → Accessibility → Spoken Content → Voices, download a \"Premium\" voice – it sounds much more natural."
-                 : "Without an ElevenLabs key the free iPhone voice is used."))
+                 + viewModel.config.voiceQuality.footer)
+        }
+    }
+
+    // MARK: - Voice engine
+
+    private var voiceEngineSection: some View {
+        Section {
+            Picker("Voice engine", selection: $viewModel.config.voiceEngine) {
+                ForEach(VoiceEngine.allCases) { Text($0.label).tag($0) }
+            }
+            switch viewModel.config.voiceEngine {
+            case .kokoro: kokoroRows
+            case .apple: EmptyView()
+            case .elevenLabs: elevenLabsRows
+            }
+        } header: {
+            HUDLabel("Voice")
+        } footer: {
+            Text(voiceEngineFooter)
+        }
+    }
+
+    @ViewBuilder
+    private var kokoroRows: some View {
+        LabeledContent("Model", value: kokoro.state.label)
+        if case .downloading(let fraction) = kokoro.state {
+            ProgressView(value: fraction)
+        }
+        switch kokoro.state {
+        case .notDownloaded:
+            Button {
+                kokoro.download(voice: viewModel.config.kokoroVoice)
+            } label: {
+                Label("Download voice (about 100 MB, once)", systemImage: "arrow.down.circle")
+            }
+        case .failed where !kokoro.isDownloaded:
+            Button {
+                kokoro.download(voice: viewModel.config.kokoroVoice)
+            } label: {
+                Label("Try the download again", systemImage: "arrow.clockwise")
+            }
+        default:
+            EmptyView()
+        }
+        Picker("Kokoro voice", selection: $viewModel.config.kokoroVoice) {
+            ForEach(KokoroVoiceOption.all) { Text($0.name).tag($0.id) }
+        }
+        VStack(alignment: .leading) {
+            LabeledContent("Speed", value: String(format: "%.2fx", viewModel.config.kokoroSpeed))
+            Slider(value: $viewModel.config.kokoroSpeed, in: KokoroVoiceOption.speedRange, step: 0.05)
+        }
+        if kokoro.isDownloaded {
+            Button("Delete downloaded voice", role: .destructive) {
+                Task { await kokoro.deleteModel() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var elevenLabsRows: some View {
+        if viewModel.config.connectionMode == .channel {
+            Text("In PC mode you set the ElevenLabs voice in the PC dashboard.")
+                .font(.caption).foregroundStyle(Color.hudMuted)
+        } else {
+            LabeledContent("ElevenLabs key") {
+                SecureField("required", text: $viewModel.config.elevenLabsAPIKey)
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            if !viewModel.config.elevenLabsAPIKey.isEmpty {
+                Picker("Voice", selection: $viewModel.config.elevenLabsVoiceId) {
+                    ForEach(ElevenLabsVoice.allVoices) { Text("\($0.name) – \($0.description)").tag($0.id) }
+                }
+            }
+        }
+    }
+
+    private var voiceEngineFooter: String {
+        let appleTip = "To make the Apple voice sound much better, download a \"Premium\" voice: iOS Settings → Accessibility → Spoken Content → Voices → your language."
+        switch viewModel.config.voiceEngine {
+        case .kokoro:
+            let language = KokoroSpeech.supports(languageCode: viewModel.config.speechLanguage)
+                ? "" : " Kokoro only speaks English – with your current language the Apple voice is used."
+            return "Kokoro is a natural-sounding voice that runs on the iPhone itself – free and offline once downloaded. Until it is downloaded, or if it fails, the Apple voice speaks instead." + language
+        case .apple:
+            return "The built-in iPhone voice – free and offline. " + appleTip
+        case .elevenLabs:
+            return "ElevenLabs voices sound very natural but cost per character (your own ElevenLabs key). Without a key, or if it fails, the Apple voice is used."
         }
     }
 
@@ -373,7 +481,7 @@ struct SettingsView: View {
                 Link(destination: url) { Label("Project on GitHub", systemImage: "chevron.left.forwardslash.chevron.right") }
             }
         } header: {
-            HUDLabel("About RayBan Claude")
+            HUDLabel("About J.A.R.V.i.S.")
         } footer: {
             Text("Open source (MIT), fork of visionclaude. Unofficial project – not affiliated with Meta, Ray-Ban/EssilorLuxottica or Anthropic.")
         }
@@ -525,7 +633,7 @@ struct RayBanInstructionsView: View {
                         Text("Developer mode can switch itself off after firmware updates – if so, turn it on again.")
                             .font(.caption).foregroundStyle(Color.hudMuted)
                     }
-                    Section(hud: "2 · Connect in RayBan Claude") {
+                    Section(hud: "2 · Connect in J.A.R.V.i.S.") {
                         step(3, "Settings → \"Connect glasses via Meta AI\"")
                         step(4, "In the Meta AI app tap \"Allow\" – you will land back here")
                         step(5, "Switch to \"Glasses\" at the bottom right and confirm the camera permission")
@@ -533,7 +641,7 @@ struct RayBanInstructionsView: View {
                     Section(hud: "Tips for Gen 2") {
                         Text("Unfold the temples – the stream stops when they are closed (it restarts automatically when you open them).")
                         Text("One tap on the touchpad pauses the connection, another resumes it.")
-                        Text("With gestures turned on (Settings → Ray-Ban Meta): double-tap the touchpad – Claude listens immediately, no \"Hey Claude\" needed. Short press of the capture button – photo, and Claude tells you what you see.")
+                        Text("With gestures turned on (Settings → Ray-Ban Meta): double-tap the touchpad – Claude listens immediately, no \"Hey Jarvis\" needed. Short press of the capture button – photo, and Claude tells you what you see.")
                         Text("While gestures are on, tap-and-hold ends the connection (the app reconnects after a few seconds), and swiping on the temple may not change the volume – adjust it on the iPhone or turn the gestures off.")
                         Text("Claude can take a sharp photo with the glasses on its own, e.g. to read text.")
                         Text("Below 10 % battery the glasses refuse the camera stream.")
