@@ -435,6 +435,7 @@ final class SessionViewModel: ObservableObject {
     /// Locked or in your pocket: with pocket mode the app keeps listening through the glasses
     /// (background audio), otherwise it releases the microphone. Back in the foreground it resumes.
     func scenePhaseChanged(_ phase: ScenePhase) {
+        guard !DemoMode.isActive else { return }
         switch phase {
         case .background:
             if !config.listenWhenLocked {
