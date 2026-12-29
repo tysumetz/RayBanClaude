@@ -107,6 +107,18 @@ let utc = TimeZone(identifier: "UTC") ?? .current
 check(LocalCommand.spokenTime(Date(timeIntervalSince1970: 0), timeZone: utc), "It's 12:00 AM.", "time aloud")
 check(LocalCommand.spokenDate(Date(timeIntervalSince1970: 0), timeZone: utc), "It's Thursday, January 1.", "date aloud")
 
+// MARK: Yes and no before calls and messages
+
+check(SpokenConfirmation.answer(in: "Yes."), true, "yes")
+check(SpokenConfirmation.answer(in: "yeah go ahead"), true, "go ahead")
+check(SpokenConfirmation.answer(in: "send it"), true, "send it")
+check(SpokenConfirmation.answer(in: "yes please call him"), true, "yes with extras")
+check(SpokenConfirmation.answer(in: "no don't"), false, "no")
+check(SpokenConfirmation.answer(in: "yes no wait"), false, "in doubt no")
+check(SpokenConfirmation.answer(in: "call Chris"), nil, "a new call never confirms the waiting one")
+check(SpokenConfirmation.answer(in: "okay what time does the gym open"), nil, "a question is no yes")
+check(SpokenConfirmation.answer(in: ""), nil, "nothing")
+
 // MARK: Which brain?
 
 func tier(_ question: String, image: Bool = false) -> ModelTier { ModelRouter.decide(question: question, hasImage: image).tier }
