@@ -188,6 +188,8 @@ struct ContentView: View {
                 .padding(.horizontal, 28)
             }
             .onChange(of: currentAnswer) { _, _ in proxy.scrollTo("answer", anchor: .bottom) }
+            // Long answers fade out instead of being cut through the middle of a line
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0.88), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         }
     }
 

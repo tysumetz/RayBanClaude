@@ -15,9 +15,10 @@ enum OrbShader {
       Corner out; out.position = float4(p * 2.0 - 1.0, 0, 1); out.point = float2(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0) * 1.12;
       return out;
     }
-    static float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-    static float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
-      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+    // Whole numbers on purpose: with fractions the graphics chip rounds neighbouring tiles differently → blocky lines
+    static float hash(int2 p){ uint n=uint(p.x)*1597334677u^uint(p.y)*3812015801u; n=(n^(n>>15))*2246822519u; n^=n>>13; return float(n&0xffffu)/65535.0; }
+    static float noise(vec2 p){ vec2 c=floor(p),f=p-c; int2 i=int2(c); f=f*f*(3.0-2.0*f);
+      return mix(mix(hash(i),hash(i+int2(1,0)),f.x),mix(hash(i+int2(0,1)),hash(i+int2(1,1)),f.x),f.y); }
     static float potential(vec2 p,float t){ return noise(p*1.7+vec2(t*0.13,-t*0.09))+0.5*noise(p*3.1+vec2(-t*0.11,t*0.17)); }
     static vec2 curl(vec2 p,float t){ float e=0.02; 
       float a=potential(p+vec2(0,e),t)-potential(p-vec2(0,e),t); float b=potential(p+vec2(e,0),t)-potential(p-vec2(e,0),t);
