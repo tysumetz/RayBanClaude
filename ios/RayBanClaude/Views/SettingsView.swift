@@ -4,7 +4,7 @@ struct SettingsView: View {
     @ObservedObject var viewModel: SessionViewModel
     @ObservedObject var rayBanManager: RayBanManager
     @ObservedObject var modeManager: ModeManager
-    @ObservedObject private var kokoro = KokoroSpeech.shared
+    @ObservedObject private var natural = NaturalVoice.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var portText = ""
@@ -391,7 +391,7 @@ struct SettingsView: View {
                 ForEach(VoiceEngine.allCases) { Text($0.label).tag($0) }
             }
             switch viewModel.config.voiceEngine {
-            case .kokoro: kokoroRows
+            case .natural: naturalVoiceRows
             case .apple: EmptyView()
             case .elevenLabs: elevenLabsRows
             }
@@ -403,37 +403,43 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    private var kokoroRows: some View {
-        LabeledContent("Model", value: kokoro.state.label)
-        if case .downloading(let fraction) = kokoro.state {
+    private var naturalVoiceRows: some View {
+        LabeledContent("Model", value: natural.state.label)
+        if case .downloading(let fraction) = natural.state {
             ProgressView(value: fraction)
         }
-        switch kokoro.state {
+        switch natural.state {
         case .notDownloaded:
             Button {
-                kokoro.download(voice: viewModel.config.kokoroVoice)
+                natural.download(voice: viewModel.config.naturalVoice)
             } label: {
-                Label("Download voice (about 100 MB, once)", systemImage: "arrow.down.circle")
+                Label("Download voice (once, best on Wi-Fi)", systemImage: "arrow.down.circle")
             }
-        case .failed where !kokoro.isDownloaded:
+        case .failed where !natural.isDownloaded:
             Button {
-                kokoro.download(voice: viewModel.config.kokoroVoice)
+                natural.download(voice: viewModel.config.naturalVoice)
             } label: {
                 Label("Try the download again", systemImage: "arrow.clockwise")
+            }
+        case .switchedOff:
+            Button {
+                natural.switchOnAgain()
+            } label: {
+                Label("Try this voice again", systemImage: "arrow.clockwise")
             }
         default:
             EmptyView()
         }
-        Picker("Kokoro voice", selection: $viewModel.config.kokoroVoice) {
-            ForEach(KokoroVoiceOption.all) { Text($0.name).tag($0.id) }
+        Picker("Voice", selection: $viewModel.config.naturalVoice) {
+            ForEach(NaturalVoiceOption.all) { Text($0.name).tag($0.id) }
         }
         VStack(alignment: .leading) {
-            LabeledContent("Speed", value: String(format: "%.2fx", viewModel.config.kokoroSpeed))
-            Slider(value: $viewModel.config.kokoroSpeed, in: KokoroVoiceOption.speedRange, step: 0.05)
+            LabeledContent("Speed", value: String(format: "%.2fx", viewModel.config.naturalSpeed))
+            Slider(value: $viewModel.config.naturalSpeed, in: NaturalVoiceOption.speedRange, step: 0.05)
         }
-        if kokoro.isDownloaded {
+        if natural.isDownloaded {
             Button("Delete downloaded voice", role: .destructive) {
-                Task { await kokoro.deleteModel() }
+                Task { await natural.deleteModel() }
             }
         }
     }
@@ -461,10 +467,10 @@ struct SettingsView: View {
     private var voiceEngineFooter: String {
         let appleTip = "To make the Apple voice sound much better, download a \"Premium\" voice: iOS Settings → Accessibility → Spoken Content → Voices → your language."
         switch viewModel.config.voiceEngine {
-        case .kokoro:
-            let language = KokoroSpeech.supports(languageCode: viewModel.config.speechLanguage)
-                ? "" : " Kokoro only speaks English – with your current language the Apple voice is used."
-            return "Kokoro is a natural-sounding voice that runs on the iPhone itself – free and offline once downloaded. Until it is downloaded, or if it fails, the Apple voice speaks instead." + language
+        case .natural:
+            let language = NaturalVoice.supports(languageCode: viewModel.config.speechLanguage)
+                ? "" : " It only speaks English – with your current language the iPhone voice is used."
+            return "This voice runs on the iPhone itself – free, and offline once downloaded. The first start can take a minute or two. Until it is ready, or if it fails, the iPhone voice speaks instead." + language
         case .apple:
             return "The built-in iPhone voice – free and offline. " + appleTip
         case .elevenLabs:

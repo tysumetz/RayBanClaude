@@ -415,7 +415,7 @@ struct ContentView: View {
         hasRequestedPermissions = true
         if await viewModel.speechManager.requestAuthorization() {
             await viewModel.connect()
-            if viewModel.config.voiceEngine == .kokoro { KokoroSpeech.shared.downloadOnWiFi(voice: viewModel.config.kokoroVoice) }
+            if viewModel.config.voiceEngine == .natural { NaturalVoice.shared.downloadOnWiFi(voice: viewModel.config.naturalVoice) }
         } else {
             viewModel.errorMessage = "I'm not allowed to use the microphone. Turn on Microphone and Speech Recognition for J.A.R.V.i.S. in iPhone Settings. You can still type."
             await viewModel.connect()
