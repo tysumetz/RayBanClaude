@@ -4,7 +4,7 @@ name: Build iOS app
 
 on:
   push:
-    branches: [main]
+    branches: [main, jarvis]
     paths: ["ios/**", ".github/workflows/ios-build.yml"]
   pull_request:
     paths: ["ios/**", ".github/workflows/ios-build.yml"]
@@ -35,6 +35,8 @@ jobs:
           xcode-version: latest-stable
 
       - name: Logic tests
+        id: tests
+        continue-on-error: true # still build, so all problems show up at once
         run: sh ios/Tests/run.sh
 
       - name: Install XcodeGen
@@ -69,6 +71,10 @@ jobs:
         if: failure()
         working-directory: ios
         run: grep -E -B2 -A6 "error:" build.log | head -300 || tail -200 build.log
+
+      - name: Tests must have passed
+        if: steps.tests.outcome == 'failure'
+        run: exit 1
 
       - name: Package IPA
         working-directory: ios
