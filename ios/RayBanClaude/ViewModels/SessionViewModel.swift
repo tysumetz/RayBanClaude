@@ -163,7 +163,7 @@ final class SessionViewModel: ObservableObject {
         speechManager.setLanguage(config.speechLanguage)
         speechManager.setPauseThreshold(config.speechPauseThreshold)
         speechManager.configureElevenLabs(apiKey: config.elevenLabsAPIKey, voiceId: config.elevenLabsVoiceId)
-        speechManager.configureVoice(engine: config.voiceEngine, kokoroVoice: config.kokoroVoice, kokoroSpeed: config.kokoroSpeed)
+        speechManager.configureVoice(engine: config.voiceEngine, naturalVoice: config.naturalVoice, naturalSpeed: config.naturalSpeed)
         applyVoiceQuality()
         speechManager.wakeWordEnabled = config.wakeWordEnabled
         speechManager.bargeInEnabled = config.bargeInEnabled
