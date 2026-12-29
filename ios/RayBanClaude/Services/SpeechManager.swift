@@ -124,7 +124,7 @@ enum ListenMode: Equatable {
     case standby
     /// Records your question
     case command
-    /// J.A.R.V.i.S. is talking – listens whether you interrupt
+    /// J.A.R.V.I.S. is talking – listens whether you interrupt
     case bargeIn
 }
 
@@ -140,7 +140,7 @@ final class SpeechManager: NSObject, ObservableObject {
     var onSpeechPause: ((String) -> Void)?
     /// Wake word recognized – the command is now being recorded
     var onWakeWord: (() -> Void)?
-    /// You started talking while J.A.R.V.i.S. was speaking – it is already quiet, your question is being recorded
+    /// You started talking while J.A.R.V.I.S. was speaking – it is already quiet, your question is being recorded
     var onBargeIn: (() -> Void)?
     /// The first sound of an answer is playing
     var onFirstSound: (() -> Void)?
@@ -153,7 +153,7 @@ final class SpeechManager: NSObject, ObservableObject {
 
     /// Wake word active? Then it returns to standby after every command.
     var wakeWordEnabled = false
-    /// Can you interrupt J.A.R.V.i.S. by talking?
+    /// Can you interrupt J.A.R.V.I.S. by talking?
     var bargeInEnabled = true
     /// When you said your last word (for the speed measurement)
     private(set) var lastWordAt = Date.distantPast
