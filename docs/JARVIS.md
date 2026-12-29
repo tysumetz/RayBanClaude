@@ -1,4 +1,4 @@
-# J.A.R.V.i.S. – state, changelog and backlog
+# J.A.R.V.I.S. – state, changelog and backlog
 
 Backup of the version before: branch `before-jarvis`.
 
